@@ -1,8 +1,21 @@
 {
     "common": {
         "name": "sip-phone",
-        "version": "0.0.1",
+        "version": "0.1.0",
         "news": {
+            "0.1.0": {
+                "en": "Incoming calls by rules per caller number: a conversation with the AI agent (pi-agent), protected by a PIN on the keypad; speech output and recognition also over OpenRouter, OpenAI or a compatible server with ioBroker.voice as fallback; voice, model and gender per language",
+                "de": "Eingehende Anrufe nach Regeln je Rufnummer: ein Gespräch mit dem KI-Agenten (pi-agent), geschützt durch eine PIN über die Tastatur; Sprachausgabe und Spracherkennung auch über OpenRouter, OpenAI oder einen kompatiblen Server mit ioBroker.voice als Ersatz; Stimme, Modell und Geschlecht je Sprache",
+                "ru": "Входящие звонки по правилам для номеров: разговор с ИИ-агентом (pi-agent), защищённый ПИН-кодом с клавиатуры; синтез и распознавание речи также через OpenRouter, OpenAI или совместимый сервер, с ioBroker.voice как запасным; голос, модель и пол для каждого языка",
+                "pt": "Chamadas recebidas por regras por número: uma conversa com o agente de IA (pi-agent), protegida por um PIN no teclado; síntese e reconhecimento de voz também via OpenRouter, OpenAI ou um servidor compatível, com o ioBroker.voice como alternativa; voz, modelo e género por idioma",
+                "nl": "Inkomende oproepen volgens regels per nummer: een gesprek met de AI-agent (pi-agent), beveiligd met een pincode via het toetsenbord; spraakuitvoer en spraakherkenning ook via OpenRouter, OpenAI of een compatibele server met ioBroker.voice als reserve; stem, model en geslacht per taal",
+                "fr": "Appels entrants selon des règles par numéro : une conversation avec l'agent IA (pi-agent), protégée par un code PIN saisi au clavier ; synthèse et reconnaissance vocales aussi via OpenRouter, OpenAI ou un serveur compatible, avec ioBroker.voice en secours ; voix, modèle et genre par langue",
+                "it": "Chiamate in arrivo secondo regole per numero: una conversazione con l'agente IA (pi-agent), protetta da un PIN sulla tastiera; sintesi e riconoscimento vocale anche tramite OpenRouter, OpenAI o un server compatibile, con ioBroker.voice come riserva; voce, modello e genere per lingua",
+                "es": "Llamadas entrantes según reglas por número: una conversación con el agente de IA (pi-agent), protegida con un PIN en el teclado; síntesis y reconocimiento de voz también mediante OpenRouter, OpenAI o un servidor compatible, con ioBroker.voice como reserva; voz, modelo y género por idioma",
+                "pl": "Połączenia przychodzące według reguł dla numerów: rozmowa z agentem AI (pi-agent), chroniona PIN-em z klawiatury; synteza i rozpoznawanie mowy także przez OpenRouter, OpenAI lub zgodny serwer, z ioBroker.voice jako zapasowym; głos, model i płeć dla każdego języka",
+                "uk": "Вхідні дзвінки за правилами для номерів: розмова з ШІ-агентом (pi-agent), захищена PIN-кодом із клавіатури; синтез і розпізнавання мовлення також через OpenRouter, OpenAI або сумісний сервер, з ioBroker.voice як запасним; голос, модель і стать для кожної мови",
+                "zh-cn": "按来电号码规则处理来电：与 AI 智能体（pi-agent）对话，并通过拨号键盘输入 PIN 加以保护；语音合成与识别也可通过 OpenRouter、OpenAI 或兼容服务器进行，并以 ioBroker.voice 作为备用；每种语言可设置语音、模型和性别"
+            },
             "0.0.1": {
                 "en": "First version: registers as an IP phone at the FRITZ!Box, calls numbers, speaks a text (TTS of ioBroker.voice) or plays audio, asks for a confirmation digit with escalation over several numbers",
                 "de": "Erste Version: meldet sich als IP-Telefon an der FRITZ!Box an, ruft Nummern an, spricht einen Text (TTS von ioBroker.voice) oder spielt Audio ab, fragt eine Bestätigungsziffer ab, mit Eskalation über mehrere Nummern",

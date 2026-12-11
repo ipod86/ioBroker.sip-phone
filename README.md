@@ -164,7 +164,7 @@ other than the registrar is ignored.
     ### **WORK IN PROGRESS**
 -->
 
-### **WORK IN PROGRESS**
+### 0.1.0 (2026-12-11)
 
 - (@sadam6752-tech) Incoming calls by rules per caller number: a conversation with the AI agent (pi-agent) with speech recognition of ioBroker.voice or an OpenAI compatible server, or leave the call to the other phones / reject it
 - (@sadam6752-tech) `ask` accepts a spoken answer (`speech: true`)
