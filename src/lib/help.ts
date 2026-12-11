@@ -9,11 +9,12 @@
 
 export const HELP = [
     'sip-phone is a telephone of ioBroker: it registers as an IP phone at a FRITZ!Box (or another SIP registrar) and',
-    'makes calls that speak a message (text to speech of ioBroker.voice, or an audio file) and can wait for a digit the',
+    'makes calls that speak a message (text to speech of ioBroker.voice or of a speech server, or an audio file) and can wait for a digit the',
     'person presses. Typical use: voice alarms with confirmation ("water in the cellar, press 1"), calling all phones',
     'of the house, telling someone a message. Incoming calls are taken by rules of the settings (per caller number):',
-    'a conversation with the AI agent (pi-agent), or left to the other phones. In such a conversation the caller',
-    'talks to the agent itself; the agent gets the request with the conversation "phone:<caller number>".',
+    'a conversation with the AI agent (pi-agent), or left to the other phones. A PIN of the settings, typed on the',
+    'keypad, can be required before the agent (a caller number can be faked). In such a conversation the caller',
+    'talks to the agent itself; the agent gets the request with the conversation "phone:<caller number>" (plus "-female" or "-male" when the voice has a gender).',
     '',
     'Calls reach people: call and ask only on the explicit request of the user, or by a rule the user has set up.',
     'Take numbers from the words of the user or from contacts — never make one up. Emergency numbers (110, 112 …) are',

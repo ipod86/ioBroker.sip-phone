@@ -94,11 +94,15 @@
     },
     "encryptedNative": [
         "password",
-        "sttApiKey"
+        "agentPin",
+        "sttApiKey",
+        "ttsApiKey"
     ],
     "protectedNative": [
         "password",
-        "sttApiKey"
+        "agentPin",
+        "sttApiKey",
+        "ttsApiKey"
     ],
     "native": {
         "registrar": "192.168.178.1",
@@ -116,6 +120,14 @@
         "dtmfMode": "info",
         "ttsInstance": "voice.0",
         "ttsVoice": "",
+        "ttsProvider": "voice",
+        "ttsFallback": "voice",
+        "ttsUrl": "",
+        "ttsKeySource": "adapter",
+        "ttsApiKey": "",
+        "ttsCredentialId": "",
+        "ttsModel": "",
+        "ttsServerVoice": "",
         "gainDb": 0,
         "ffmpegPath": "",
         "allowList": "",
@@ -123,9 +135,13 @@
         "maxCallSec": 120,
         "callsPerHour": 20,
         "incomingRules": [],
+        "agentPin": "",
         "incomingDefault": "ignore",
         "agentInstance": "pi-agent.0",
         "agentInstructions": "",
+        "sttProvider": "voice",
+        "sttFallback": "none",
+        "sttOpenrouterModel": "",
         "sttInstance": "voice.0",
         "sttUrl": "",
         "sttApiKey": "",

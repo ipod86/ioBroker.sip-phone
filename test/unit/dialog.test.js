@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { Vad } = require('../../build/lib/audio/vad');
 const { tone, silence } = require('../../build/lib/audio/pcm');
-const { isYes, isNo, isGoodbye, toWav, phrasesFor } = require('../../build/lib/speech');
+const { isYes, isNo, isGoodbye, toWav, phrasesFor, genderNote, withFallback } = require('../../build/lib/speech');
 const { runDialog } = require('../../build/lib/dialog');
 
 const timers = { setTimeout, clearTimeout, setInterval, clearInterval };
@@ -275,5 +275,152 @@ describe('Conversation with the agent', function () {
         await done;
         assert.equal(spoken[1], phrasesFor('en').failed);
         assert.equal(spoken.at(-1), phrasesFor('en').goodbye);
+    });
+});
+
+describe('gender of the voice', () => {
+    it('tells the agent the grammatical gender only when it is set', () => {
+        assert.match(genderNote('female'), /feminine/);
+        assert.match(genderNote('female', 'ru'), /я выключила/);
+        assert.match(genderNote('male', 'ru'), /я выключил»/);
+        assert.match(genderNote('female', 'de'), /wherever the language marks it/);
+        assert.match(genderNote('male'), /masculine/);
+        assert.equal(genderNote(''), '');
+        assert.equal(genderNote('other'), '');
+    });
+});
+
+describe('fallback speech recognition', () => {
+    it('takes the second when the first fails, but not for an empty text', async () => {
+        const failed = [];
+        const bad = { transcribe: async () => Promise.reject(new Error('HTTP 503')) };
+        const empty = { transcribe: async () => '' };
+        const local = { transcribe: async () => 'hallo' };
+        const t = withFallback(bad, local, e => failed.push(e.message));
+        assert.equal(await t.transcribe(new Int16Array(10), 'de'), 'hallo');
+        assert.deepEqual(failed, ['HTTP 503']);
+        assert.equal(await withFallback(empty, local, () => failed.push('x')).transcribe(new Int16Array(10), 'de'), '');
+        assert.equal(failed.length, 1);
+    });
+});
+
+describe('agent PIN', () => {
+    const { EventEmitter } = require('node:events');
+    const { askPin, pinOf, PinGuard, LOCK_MS } = require('../../build/lib/pin');
+    const timers = {
+        setTimeout: (fn, ms) => setTimeout(fn, ms),
+        clearTimeout: t => clearTimeout(t),
+    };
+    const fakeCall = typed => {
+        const call = new EventEmitter();
+        call.state = 'connected';
+        let n = 0;
+        // each prompt: the caller types the next entry
+        const say = async () => {
+            const entry = typed[n++];
+            if (entry === undefined) {
+                return;
+            }
+            setImmediate(() => [...entry].forEach(d => call.emit('dtmf', d)));
+        };
+        return { call, say };
+    };
+
+    it('takes only 4 to 12 digits', () => {
+        assert.equal(pinOf(''), '');
+        assert.equal(pinOf(' 4711 '), '4711');
+        assert.equal(pinOf('12a4'), null);
+        assert.equal(pinOf('123'), null);
+    });
+
+    it('lets the right PIN through, with # or by length, and * starts again', async () => {
+        let f = fakeCall(['4711']);
+        assert.equal(
+            await askPin(f.call, { timers, say: f.say }, { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 30 }),
+            'ok',
+        );
+        f = fakeCall(['9*4711']);
+        assert.equal(
+            await askPin(f.call, { timers, say: f.say }, { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 30 }),
+            'ok',
+        );
+        f = fakeCall(['12#', '4711']);
+        let wrong = 0;
+        assert.equal(
+            await askPin(
+                f.call,
+                { timers, say: f.say },
+                { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 30, onWrong: () => wrong++ },
+            ),
+            'ok',
+        );
+        assert.equal(wrong, 1);
+    });
+
+    it('waits for # and does not end at the length of the PIN', async () => {
+        const call = new EventEmitter();
+        call.state = 'connected';
+        const say = async () => {
+            setImmediate(() => [...'47115'].forEach(d => call.emit('dtmf', d)));
+            setTimeout(() => call.emit('dtmf', '#'), 20);
+        };
+        let wrong = 0;
+        // 4711 is typed first, then a 5: the entry 47115 is wrong although it starts with the PIN
+        const r = await askPin(
+            call,
+            { timers, say },
+            { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 500, onWrong: () => wrong++ },
+        );
+        assert.equal(r, 'wrong');
+        assert.equal(wrong, 3);
+    });
+
+    it('a lone # does not use up a try', async () => {
+        // the caller types 4 digits and #: the 4th digit ends the entry, the # comes while the next prompt plays
+        const call = new EventEmitter();
+        call.state = 'connected';
+        const typed = ['1111', '2222', '3333'];
+        let n = 0;
+        const say = async () => {
+            if (n > 0) {
+                call.emit('dtmf', '#'); // the # of the entry before
+            }
+            const entry = typed[n++];
+            if (entry !== undefined) {
+                setImmediate(() => [...entry].forEach(d => call.emit('dtmf', d)));
+            }
+        };
+        let wrong = 0;
+        const r = await askPin(
+            call,
+            { timers, say },
+            { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 30, onWrong: () => wrong++ },
+        );
+        assert.equal(r, 'wrong');
+        assert.equal(wrong, 3);
+    });
+
+    it('gives up after three wrong PINs', async () => {
+        const f = fakeCall(['1111', '2222', '3333']);
+        let wrong = 0;
+        const r = await askPin(
+            f.call,
+            { timers, say: f.say },
+            { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 30, onWrong: () => wrong++ },
+        );
+        assert.equal(r, 'wrong');
+        assert.equal(wrong, 3);
+    });
+
+    it('locks a number after 5 wrong PINs and everyone after 10, for an hour', () => {
+        let now = 0;
+        const g = new PinGuard(() => now);
+        for (let i = 0; i < 5; i++) g.failed('0171');
+        assert.equal(g.locked('0171'), 'number');
+        assert.equal(g.locked('0172'), '');
+        for (let i = 0; i < 5; i++) g.failed(`01${i}`);
+        assert.equal(g.locked('0172'), 'all');
+        now = LOCK_MS + 1;
+        assert.equal(g.locked('0171'), '');
     });
 });

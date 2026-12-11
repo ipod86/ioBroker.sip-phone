@@ -133,7 +133,10 @@ export function voiceTranscriber(
  *
  * @param url - Base URL such as http://host:8000/v1, or the full URL of the transcriptions endpoint
  */
-export function httpTranscriber(url: string, o: { apiKey?: string; model?: string } = {}): Transcriber {
+export function httpTranscriber(
+    url: string,
+    o: { apiKey?: string; model?: string; headers?: Record<string, string>; fetchImpl?: typeof fetch } = {},
+): Transcriber {
     const base = url.trim().replace(/\/+$/, '');
     const endpoint = /\/audio\/transcriptions$/.test(base) ? base : `${base}/audio/transcriptions`;
     return {
@@ -145,19 +148,123 @@ export function httpTranscriber(url: string, o: { apiKey?: string; model?: strin
             if (language) {
                 form.append('language', language);
             }
-            const res = await fetch(endpoint, {
+            const res = await (o.fetchImpl || fetch)(endpoint, {
                 method: 'POST',
                 body: form,
-                headers: o.apiKey ? { Authorization: `Bearer ${o.apiKey}` } : {},
+                headers: { ...o.headers, ...(o.apiKey ? { Authorization: `Bearer ${o.apiKey}` } : {}) },
                 signal: AbortSignal.timeout(30_000),
             });
             if (!res.ok) {
-                throw new Error(`speech recognition ${endpoint}: HTTP ${res.status}`);
+                let detail = '';
+                try {
+                    detail = (await res.text()).replace(/\s+/g, ' ').slice(0, 200);
+                } catch {
+                    // no body
+                }
+                throw new Error(`speech recognition ${endpoint}: HTTP ${res.status}${detail ? ` ${detail}` : ''}`);
             }
             const json = (await res.json()) as { text?: string };
             return String(json.text || '').trim();
         },
     };
+}
+
+/**
+ * The speech recognition models of a server with the OpenAI API (GET <url>/models), for the settings. speaches
+ * marks them with task "automatic-speech-recognition"; without that mark the ids that name a transcription model
+ * are taken (whisper, transcribe, asr, parakeet …).
+ *
+ * @param url base URL such as http://host:8000/v1
+ * @param apiKey key, if the server wants one
+ * @param fetchImpl fetch (tests)
+ */
+export async function serverSttModels(
+    url: string,
+    apiKey?: string,
+    fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+    const base = url
+        .trim()
+        .replace(/\/+$/, '')
+        .replace(/\/audio\/transcriptions$/, '');
+    const res = await fetchImpl(`${base}/models`, {
+        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+        signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+        throw new Error(`model list of ${base}: HTTP ${res.status}`);
+    }
+    const body = (await res.json()) as { data?: { id?: unknown; task?: unknown }[] };
+    const models = (body.data || []).filter(m => typeof m.id === 'string' && m.id);
+    const marked = models.some(m => typeof m.task === 'string');
+    return models
+        .filter(m =>
+            marked
+                ? m.task === 'automatic-speech-recognition'
+                : /whisper|transcri|asr|stt|parakeet|canary|voxtral/i.test(m.id as string),
+        )
+        .map(m => m.id as string);
+}
+
+/**
+ * Speech recognition with a second one when the first fails (no answer, an error): e.g. a cloud model first, the
+ * local ioBroker.voice when it does not answer. An empty text is an answer (nothing was said), not a failure.
+ *
+ * @param primary the first
+ * @param fallback the second
+ * @param onFail told why the first failed
+ */
+export function withFallback(primary: Transcriber, fallback: Transcriber, onFail: (e: Error) => void): Transcriber {
+    return {
+        async transcribe(pcm, language) {
+            try {
+                return await primary.transcribe(pcm, language);
+            } catch (e) {
+                onFail(e as Error);
+                return fallback.transcribe(pcm, language);
+            }
+        },
+    };
+}
+
+/** Forms of the first person that show the grammatical gender, as examples for the agent */
+const GENDER_EXAMPLES: Record<string, { female: string; male: string }> = {
+    ru: {
+        female: '«я выключила», «я включила», «я проверила», «я рада»',
+        male: '«я выключил», «я включил», «я проверил», «я рад»',
+    },
+    uk: {
+        female: '«я вимкнула», «я увімкнула», «я перевірила», «я рада»',
+        male: '«я вимкнув», «я увімкнув», «я перевірив», «я радий»',
+    },
+    pl: { female: '„wyłączyłam”, „włączyłam”, „sprawdziłam”', male: '„wyłączyłem”, „włączyłem”, „sprawdziłem”' },
+    fr: { female: '« je suis prête », « je suis sûre »', male: '« je suis prêt », « je suis sûr »' },
+    es: { female: '«estoy segura», «estoy lista»', male: '«estoy seguro», «estoy listo»' },
+    it: { female: '«sono sicura», «sono pronta»', male: '«sono sicuro», «sono pronto»' },
+    pt: { female: '«estou pronta», «obrigada»', male: '«estou pronto», «obrigado»' },
+};
+
+/**
+ * What the agent is told about the voice that speaks its answer, so that it uses the matching grammatical gender
+ * about itself (Russian "выключила" for a female voice, "выключил" for a male one). A short general rule was not
+ * enough in a conversation whose earlier answers used the other gender: the rule names examples in the language
+ * and says that it wins over those answers.
+ *
+ * @param gender female, male or '' (not said)
+ * @param language language of the answer (ISO 639-1)
+ */
+export function genderNote(gender: string, language = ''): string {
+    if (gender !== 'female' && gender !== 'male') {
+        return '';
+    }
+    const lang = language.split(/[-_]/)[0].toLowerCase();
+    const word = gender === 'female' ? 'feminine' : 'masculine';
+    const examples = GENDER_EXAMPLES[lang]?.[gender];
+    return [
+        `IMPORTANT: your answer is spoken by a ${gender} voice, so you are ${gender === 'female' ? 'a woman' : 'a man'} in this phone call.`,
+        `Always speak about yourself in the ${word} grammatical gender${examples ? `, e.g. ${examples}` : ' wherever the language marks it'}.`,
+        'This applies even if earlier answers of this conversation used the other gender.',
+    ].join(' ');
 }
 
 /** Lower case words without punctuation */
@@ -244,6 +351,12 @@ export interface Phrases {
     goodbye: string;
     yes: string;
     no: string;
+    /** Asks for the PIN on the keypad */
+    pinPrompt: string;
+    /** The PIN was wrong, asks again */
+    pinWrong: string;
+    /** No more tries */
+    pinLocked: string;
 }
 
 const PHRASES: Record<string, Phrases> = {
@@ -254,6 +367,9 @@ const PHRASES: Record<string, Phrases> = {
         goodbye: 'Auf Wiederhören.',
         yes: 'ja',
         no: 'nein',
+        pinPrompt: 'Hallo, hier ist ioBroker. Bitte gib deine PIN ein und drücke die Raute.',
+        pinWrong: 'Die PIN ist falsch. Bitte noch einmal.',
+        pinLocked: 'Die PIN ist falsch. Auf Wiederhören.',
     },
     en: {
         greeting: 'Hello, this is ioBroker. What can I do for you?',
@@ -262,6 +378,9 @@ const PHRASES: Record<string, Phrases> = {
         goodbye: 'Goodbye.',
         yes: 'yes',
         no: 'no',
+        pinPrompt: 'Hello, this is ioBroker. Please enter your PIN and press the hash key.',
+        pinWrong: 'The PIN is wrong. Please try again.',
+        pinLocked: 'The PIN is wrong. Goodbye.',
     },
     ru: {
         greeting: 'Здравствуйте, это ioBroker. Чем могу помочь?',
@@ -270,6 +389,9 @@ const PHRASES: Record<string, Phrases> = {
         goodbye: 'До свидания.',
         yes: 'да',
         no: 'нет',
+        pinPrompt: 'Здравствуйте, это ioBroker. Введите ПИН-код и нажмите решётку.',
+        pinWrong: 'Неверный ПИН-код. Попробуйте ещё раз.',
+        pinLocked: 'Неверный ПИН-код. До свидания.',
     },
 };
 

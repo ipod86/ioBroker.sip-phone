@@ -57,6 +57,8 @@ export interface IncomingRule {
     language?: string;
     /** Own greeting; '' = the built-in one */
     greeting?: string;
+    /** Ask for the PIN of the settings before the agent (default true) */
+    pin?: boolean;
 }
 
 /**

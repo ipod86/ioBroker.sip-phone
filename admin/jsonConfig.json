@@ -201,6 +201,160 @@
                     "lg": 4,
                     "xl": 4
                 },
+                "ttsProvider": {
+                    "type": "select",
+                    "label": "Speech output",
+                    "newLine": true,
+                    "options": [
+                        {
+                            "label": "ioBroker.voice (local)",
+                            "value": "voice"
+                        },
+                        {
+                            "label": "OpenRouter",
+                            "value": "openrouter"
+                        },
+                        {
+                            "label": "OpenAI or a compatible server",
+                            "value": "openai"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsFallback": {
+                    "type": "select",
+                    "label": "Fallback speech output",
+                    "help": "Used when the server does not answer or reports an error.",
+                    "options": [
+                        {
+                            "label": "ioBroker.voice (local)",
+                            "value": "voice"
+                        },
+                        {
+                            "label": "none",
+                            "value": "none"
+                        }
+                    ],
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsUrl": {
+                    "type": "text",
+                    "label": "Server address (empty = api.openai.com)",
+                    "help": "e.g. http://192.168.1.10:8000/v1",
+                    "hidden": "data.ttsProvider !== 'openai'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsKeySource": {
+                    "type": "select",
+                    "label": "Key source",
+                    "options": [
+                        {
+                            "label": "Store the key in the adapter",
+                            "value": "adapter"
+                        },
+                        {
+                            "label": "Central credential store",
+                            "value": "central"
+                        },
+                        {
+                            "label": "System-wide AI settings of admin",
+                            "value": "system"
+                        }
+                    ],
+                    "help": "Central store and system-wide AI settings need admin 8. The system-wide settings must use the same provider.",
+                    "newLine": true,
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsApiKey": {
+                    "type": "password",
+                    "label": "API key",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || (data.ttsKeySource && data.ttsKeySource !== 'adapter')",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsCredentialId": {
+                    "type": "credential",
+                    "credentialType": "ai",
+                    "label": "API key credential",
+                    "help": "A credential of the central credential store of admin",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsKeySource !== 'central'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsModel": {
+                    "type": "autocompleteSendTo",
+                    "command": "getTtsModels",
+                    "jsonData": "{\"provider\":\"${data.ttsProvider}\"}",
+                    "alsoDependsOn": [
+                        "ttsProvider"
+                    ],
+                    "freeSolo": true,
+                    "label": "Model (empty = default)",
+                    "help": "OpenRouter: heygen/heygen-voice-1-turbo, OpenAI: gpt-4o-mini-tts",
+                    "newLine": true,
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsServerVoice": {
+                    "type": "autocompleteSendTo",
+                    "command": "getVoices",
+                    "jsonData": "{\"provider\":\"${data.ttsProvider}\",\"model\":\"${data.ttsModel}\"}",
+                    "alsoDependsOn": [
+                        "ttsProvider",
+                        "ttsModel"
+                    ],
+                    "freeSolo": true,
+                    "label": "Voice of the model (empty = the first for the language)",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "_testSpeech": {
+                    "type": "sendTo",
+                    "command": "testSpeech",
+                    "label": "Test speech output",
+                    "help": "Speaks a short text with the values above, also before saving: shows whether the server and the API key work (the instance must run)",
+                    "jsonData": "{\"ttsProvider\":\"${data.ttsProvider}\",\"ttsUrl\":\"${data.ttsUrl}\",\"ttsModel\":\"${data.ttsModel}\",\"ttsServerVoice\":\"${data.ttsServerVoice}\",\"ttsKeySource\":\"${data.ttsKeySource}\",\"ttsApiKey\":\"${data.ttsApiKey}\",\"ttsCredentialId\":\"${data.ttsCredentialId}\",\"ttsInstance\":\"${data.ttsInstance}\",\"ttsVoice\":\"${data.ttsVoice}\"}",
+                    "showProcess": true,
+                    "variant": "outlined",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "ttsInstance": {
                     "type": "instance",
                     "adapter": "voice",
@@ -213,7 +367,13 @@
                     "xl": 4
                 },
                 "ttsVoice": {
-                    "type": "text",
+                    "type": "autocompleteSendTo",
+                    "command": "getVoices",
+                    "jsonData": "{\"provider\":\"voice\",\"instance\":\"${data.ttsInstance}\"}",
+                    "alsoDependsOn": [
+                        "ttsInstance"
+                    ],
+                    "freeSolo": true,
                     "label": "Voice (empty = default of the instance)",
                     "xs": 12,
                     "sm": 12,
@@ -354,6 +514,18 @@
                     "lg": 12,
                     "xl": 12
                 },
+                "agentPin": {
+                    "type": "password",
+                    "label": "Agent PIN (4 to 12 digits)",
+                    "help": "Asked on the keypad before a call reaches the agent, because a caller number can be faked. Empty = no PIN.",
+                    "newLine": true,
+                    "visible": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "incomingRules": {
                     "type": "table",
                     "label": "Rules (the first matching row wins)",
@@ -406,8 +578,15 @@
                             "type": "text",
                             "attr": "greeting",
                             "title": "Greeting (empty = built in)",
-                            "width": "50%",
+                            "width": "42%",
                             "default": ""
+                        },
+                        {
+                            "type": "checkbox",
+                            "attr": "pin",
+                            "title": "PIN",
+                            "width": "8%",
+                            "default": true
                         }
                     ]
                 },
@@ -460,11 +639,79 @@
                     "lg": 8,
                     "xl": 8
                 },
+                "sttProvider": {
+                    "type": "select",
+                    "label": "Speech recognition",
+                    "newLine": true,
+                    "options": [
+                        {
+                            "label": "ioBroker.voice (local)",
+                            "value": "voice"
+                        },
+                        {
+                            "label": "OpenRouter",
+                            "value": "openrouter"
+                        },
+                        {
+                            "label": "OpenAI or a compatible server",
+                            "value": "openai"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "sttFallback": {
+                    "type": "select",
+                    "label": "Fallback speech recognition",
+                    "help": "Used when the first does not answer or reports an error.",
+                    "options": [
+                        {
+                            "label": "none",
+                            "value": "none"
+                        },
+                        {
+                            "label": "ioBroker.voice (local)",
+                            "value": "voice"
+                        },
+                        {
+                            "label": "OpenRouter",
+                            "value": "openrouter"
+                        },
+                        {
+                            "label": "OpenAI or a compatible server",
+                            "value": "openai"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "sttInstance": {
                     "type": "instance",
                     "adapter": "voice",
-                    "label": "Speech recognition (STT)",
+                    "label": "Instance of ioBroker.voice",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4,
                     "newLine": true,
+                    "hidden": "!(data.sttProvider === 'voice' || data.sttFallback === 'voice') && data.sttProvider"
+                },
+                "sttOpenrouterModel": {
+                    "type": "autocompleteSendTo",
+                    "command": "getSttModels",
+                    "jsonData": "{\"provider\":\"openrouter\"}",
+                    "freeSolo": true,
+                    "label": "OpenRouter model (empty = openai/whisper-large-v3-turbo)",
+                    "help": "OpenRouter uses the key of the tab Audio (key source).",
+                    "newLine": true,
+                    "hidden": "!(data.sttProvider === 'openrouter' || data.sttFallback === 'openrouter')",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -473,8 +720,10 @@
                 },
                 "sttUrl": {
                     "type": "text",
-                    "label": "OpenAI compatible server (empty = the instance)",
+                    "label": "Server address (empty = api.openai.com)",
                     "help": "e.g. http://192.168.1.10:8000/v1",
+                    "newLine": true,
+                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai') && !(!data.sttProvider && data.sttUrl)",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -484,22 +733,30 @@
                 "sttApiKey": {
                     "type": "password",
                     "label": "API key",
-                    "hidden": "!data.sttUrl",
+                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai') && !(!data.sttProvider && data.sttUrl)",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
-                    "lg": 2,
-                    "xl": 2
+                    "lg": 4,
+                    "xl": 4
                 },
                 "sttModel": {
-                    "type": "text",
-                    "label": "Model",
-                    "hidden": "!data.sttUrl",
+                    "type": "autocompleteSendTo",
+                    "command": "getSttModels",
+                    "jsonData": "{\"provider\":\"openai\",\"url\":\"${data.sttUrl}\",\"apiKey\":\"${data.sttApiKey}\"}",
+                    "alsoDependsOn": [
+                        "sttUrl",
+                        "sttApiKey"
+                    ],
+                    "freeSolo": true,
+                    "label": "Model of the server (empty = whisper-1)",
+                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai') && !(!data.sttProvider && data.sttUrl)",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
-                    "lg": 2,
-                    "xl": 2
+                    "lg": 4,
+                    "xl": 4,
+                    "help": "The models are loaded from the server (the instance must run)."
                 },
                 "endSilenceMs": {
                     "type": "number",
@@ -538,27 +795,79 @@
                 "ttsVoices": {
                     "type": "table",
                     "label": "Voices per language",
-                    "help": "The agent answers in the language of the caller; this voice speaks it. Without a row: the voice of the tab Audio.",
+                    "help": "The agent answers in the language of the caller; this voice speaks it. Without a row: the voice of the tab Audio. The model (server only) replaces the model of the tab Audio for this language. The fallback voice speaks this language when the server fails (empty = the voice of the tab Audio). With the gender the agent speaks about itself in the matching form (female: “I switched it off” as in Russian “выключила”).",
                     "newLine": true,
                     "xs": 12,
                     "sm": 12,
                     "md": 12,
-                    "lg": 8,
-                    "xl": 8,
+                    "lg": 12,
+                    "xl": 12,
                     "items": [
                         {
                             "type": "text",
                             "attr": "language",
                             "title": "Language",
-                            "width": "25%",
+                            "width": "8%",
                             "default": ""
                         },
                         {
-                            "type": "text",
+                            "type": "autocompleteSendTo",
                             "attr": "voice",
                             "title": "Voice",
-                            "width": "75%",
+                            "width": "24%",
+                            "command": "getVoices",
+                            "jsonData": "{\"provider\":\"${globalData.ttsProvider}\",\"model\":\"${data.model || globalData.ttsModel}\",\"language\":\"${data.language}\",\"instance\":\"${globalData.ttsInstance}\"}",
+                            "alsoDependsOn": [
+                                "language",
+                                "model"
+                            ],
+                            "freeSolo": true,
                             "default": ""
+                        },
+                        {
+                            "type": "autocompleteSendTo",
+                            "attr": "model",
+                            "title": "Model (server only)",
+                            "width": "26%",
+                            "command": "getTtsModels",
+                            "jsonData": "{\"provider\":\"${globalData.ttsProvider}\"}",
+                            "freeSolo": true,
+                            "default": ""
+                        },
+                        {
+                            "type": "autocompleteSendTo",
+                            "attr": "fallbackVoice",
+                            "title": "Fallback voice (ioBroker.voice)",
+                            "width": "28%",
+                            "command": "getVoices",
+                            "jsonData": "{\"provider\":\"voice\",\"language\":\"${data.language}\",\"instance\":\"${globalData.ttsInstance}\"}",
+                            "alsoDependsOn": [
+                                "language"
+                            ],
+                            "freeSolo": true,
+                            "hidden": "!globalData.ttsProvider || globalData.ttsProvider === 'voice' || globalData.ttsFallback === 'none'",
+                            "default": ""
+                        },
+                        {
+                            "type": "select",
+                            "attr": "gender",
+                            "title": "Gender of the voice",
+                            "width": "14%",
+                            "default": "",
+                            "options": [
+                                {
+                                    "label": "not set",
+                                    "value": ""
+                                },
+                                {
+                                    "label": "female",
+                                    "value": "female"
+                                },
+                                {
+                                    "label": "male",
+                                    "value": "male"
+                                }
+                            ]
                         }
                     ]
                 }

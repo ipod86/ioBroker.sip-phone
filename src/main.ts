@@ -8,11 +8,34 @@ import * as utils from '@iobroker/adapter-core';
 import ffmpegStatic from 'ffmpeg-static';
 import { Phone, type AskRequest, type AudioRequest, type CallRequest, type IncomingRule } from './lib/phone';
 import { runDialog, type AgentAnswer } from './lib/dialog';
-import { httpTranscriber, voiceTranscriber, type Transcriber } from './lib/speech';
+import { getCredentials } from '@iobroker/adapter-core/credentials';
+import { keySourceOf, resolveApiKey } from './lib/api-key';
+import {
+    genderNote,
+    phrasesFor,
+    withFallback,
+    httpTranscriber,
+    serverSttModels,
+    voiceTranscriber,
+    type Transcriber,
+} from './lib/speech';
 import { helpAnswer } from './lib/help';
 import { loadFile, synthesize, type MediaHost } from './lib/media';
+import {
+    DEFAULT_MODEL,
+    DEFAULT_STT_MODEL,
+    OPENAI_URL,
+    OPENROUTER_URL,
+    openRouterModels,
+    serverSynthesize,
+    voicesForLanguage,
+    type ServerTts,
+    type SpeechProvider,
+} from './lib/tts-server';
 import { cleanNumber } from './lib/policy';
 import { TtsCache } from './lib/tts-cache';
+import { askPin, LOCK_PER_NUMBER, LOCK_TOTAL, PIN_TRIES, PinGuard, pinOf } from './lib/pin';
+import { concat, silence } from './lib/audio/pcm';
 import type { Call } from './lib/call';
 import type { CodecName } from './lib/sip/sdp';
 import type { StatusEvent } from './lib/sip/ua';
@@ -31,6 +54,8 @@ interface UsedResources {
 
 class SipPhone extends utils.Adapter {
     private phone: Phone | null = null;
+    /** Wrong PINs of incoming calls */
+    private readonly pinGuard = new PinGuard();
     private durationTimer: ioBroker.Interval | undefined = undefined;
     private idleTimer: ioBroker.Timeout | undefined = undefined;
     /** Text or file written to call.say / call.play without a call: used by the next call.dial */
@@ -117,6 +142,17 @@ class SipPhone extends utils.Adapter {
                 stt: this.transcriber(),
             });
             this.phone = phone;
+            const pin = pinOf(c.agentPin);
+            const open = rulesOf(c.incomingRules).filter(r => r.action === 'agent' && (pin === '' || r.pin === false));
+            if (open.length) {
+                this.log.warn(
+                    `Calls of ${open.map(r => r.number).join(', ')} reach the agent without a PIN: a caller number ` +
+                        'can be faked. Set the agent PIN on the tab Incoming calls.',
+                );
+            }
+            if (pin === null) {
+                this.log.error('The agent PIN must have 4 to 12 digits: calls that need it are not let through');
+            }
             phone.on('status', (s: StatusEvent) => void this.background(this.onStatus(s)));
             phone.on('call', (call: Call) => void this.background(this.onCall(call)));
             phone.on('history', h => void this.background(this.setState('history.lastCalls', JSON.stringify(h), true)));
@@ -152,18 +188,69 @@ class SipPhone extends utils.Adapter {
 
     /** Speech recognition: an OpenAI compatible server when its URL is set, else ioBroker.voice */
     private transcriber(): Transcriber {
-        const url = String(this.config.sttUrl || '').trim();
-        if (url) {
-            return httpTranscriber(url, {
-                apiKey: String(this.config.sttApiKey || '').trim() || undefined,
-                model: String(this.config.sttModel || '').trim() || undefined,
-            });
+        const primary = this.sttProvider();
+        const fallback = String(this.config.sttFallback || 'none');
+        const first = this.transcriberOf(primary);
+        if (fallback !== 'voice' && fallback !== 'openrouter' && fallback !== 'openai') {
+            return first;
         }
-        return voiceTranscriber(
-            (instance, command, message, opts) =>
-                this.sendToAsync(instance, command, message as ioBroker.MessagePayload, opts),
-            String(this.config.sttInstance || 'voice.0'),
+        if (fallback === primary) {
+            return first;
+        }
+        const second = this.transcriberOf(fallback);
+        return withFallback(first, second, e =>
+            this.log.warn(
+                `Speech recognition of ${this.sttName(primary)} failed, using ${this.sttName(fallback)}: ${e.message}`,
+            ),
         );
+    }
+
+    /** Name of a speech recognition for the log */
+    private sttName(p: SpeechProvider): string {
+        return p === 'voice'
+            ? String(this.config.sttInstance || 'voice.0')
+            : p === 'openrouter'
+              ? 'OpenRouter'
+              : 'the server';
+    }
+
+    /**
+     * One speech recognition: ioBroker.voice, OpenRouter (key of the tab Audio) or a server with the OpenAI API.
+     *
+     * @param p which one
+     */
+    private transcriberOf(p: SpeechProvider): Transcriber {
+        if (p === 'voice') {
+            return voiceTranscriber(
+                (i, command, message, opts) => this.sendToAsync(i, command, message as ioBroker.MessagePayload, opts),
+                String(this.config.sttInstance || 'voice.0'),
+            );
+        }
+        if (p === 'openrouter') {
+            const model = String(this.config.sttOpenrouterModel || '').trim() || DEFAULT_STT_MODEL.openrouter;
+            return {
+                transcribe: async (pcm, language) =>
+                    httpTranscriber(OPENROUTER_URL, {
+                        apiKey: (await this.ttsApiKey('openrouter')) || undefined,
+                        model,
+                        headers: { 'X-Title': 'ioBroker.sip-phone' },
+                    }).transcribe(pcm, language),
+            };
+        }
+        return httpTranscriber(String(this.config.sttUrl || '').trim() || OPENAI_URL, {
+            apiKey: String(this.config.sttApiKey || '').trim() || undefined,
+            model: String(this.config.sttModel || '').trim() || DEFAULT_STT_MODEL.openai,
+        });
+    }
+
+    /** Where speech recognition happens: ioBroker.voice, or a server with the OpenAI audio API */
+    private sttProvider(): SpeechProvider {
+        const p = String(this.config.sttProvider || '');
+        if (p === 'openrouter' || p === 'openai' || p === 'voice') {
+            return p;
+        }
+        // settings of before the choice: a server address meant that server
+        return String(this.config.sttUrl || '').trim() ? 'openai' : 'voice';
     }
 
     /**
@@ -171,14 +258,21 @@ class SipPhone extends utils.Adapter {
      */
     private async talk(call: Call, rule: IncomingRule, timers: Timers): Promise<void> {
         const language = (rule.language || this.systemLanguage || 'en').trim().toLowerCase();
+        if (rule.pin !== false && !(await this.pinPassed(call, language, timers))) {
+            return;
+        }
         const agent = String(this.config.agentInstance || 'pi-agent.0');
         const who = call.name ? `${call.name} (${call.number || 'no number'})` : call.number || 'unknown';
         const instructions = [
             String(this.config.agentInstructions || '').trim() ||
                 'You are answering a phone call of a member of the household. The caller hears your answer as ' +
                     'speech: answer in one to three short sentences, without Markdown, lists, emojis or links.',
+            // always, also with own instructions: whatever is in the answer is read out on the phone
+            'Never say object IDs, state paths, adapter instance names or other technical names: name devices and ' +
+                'values the way a person in the house calls them (e.g. "the test lamp", not "0_userdata.0.agent.testLamp").',
             `Caller: ${who}.`,
         ].join(' ');
+        const gender = this.voiceRow(language).gender;
         await this.setState('call.heard', '', true);
         await this.setState('call.answer', '', true);
         await runDialog(
@@ -196,7 +290,12 @@ class SipPhone extends utils.Adapter {
                             text,
                             conversation: o.conversation,
                             language: o.language,
-                            instructions,
+                            instructions: [
+                                instructions,
+                                genderNote(this.voiceRow(o.language || language).gender, o.language || language),
+                            ]
+                                .filter(Boolean)
+                                .join(' '),
                             requestId: o.requestId,
                         },
                         { timeout: 120_000 },
@@ -216,18 +315,90 @@ class SipPhone extends utils.Adapter {
             {
                 language,
                 greeting: String(rule.greeting || '').trim(),
-                conversation: `phone:${call.number || 'anonymous'}`,
+                // the gender of the voice is part of the key: the earlier answers in the other gender would keep the
+                // agent in that gender, so a new gender starts a conversation of its own
+                conversation: `phone:${call.number || 'anonymous'}${gender ? `-${gender}` : ''}`,
                 endSilenceMs: int(this.config.endSilenceMs, 300, 3000, 700),
                 idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
             },
         );
     }
 
-    /** The voice for a language from the table "Voices per language" */
-    private voiceFor(language?: string): string {
+    /**
+     * The PIN of the settings before the agent; true when it was typed or none is set. The caller number can be
+     * faked, so the PIN is what lets a caller talk to the agent.
+     */
+    private async pinPassed(call: Call, language: string, timers: Timers): Promise<boolean> {
+        const pin = pinOf(this.config.agentPin);
+        if (pin === '') {
+            return true;
+        }
+        const phrases = phrasesFor(language);
+        const say = async (text: string): Promise<void> => {
+            if (call.state === 'connected') {
+                await call.rtp?.play(concat(await this.loadAudio({ text, language }), silence(200)));
+            }
+        };
+        const bye = async (text: string): Promise<false> => {
+            try {
+                await say(text);
+            } catch {
+                // hung up meanwhile
+            }
+            await call.hangup();
+            return false;
+        };
+        const who = call.number || 'anonymous';
+        if (pin === null) {
+            this.log.error('The agent PIN must have 4 to 12 digits: the call is not let through to the agent');
+            return bye(phrases.failed);
+        }
+        const locked = this.pinGuard.locked(call.number);
+        if (locked) {
+            this.log.warn(
+                locked === 'all'
+                    ? `Call of ${who} not let through: more than ${LOCK_TOTAL} wrong PINs in the last hour`
+                    : `Call of ${who} not let through: ${LOCK_PER_NUMBER} wrong PINs of this number in the last hour`,
+            );
+            await call.hangup();
+            return false;
+        }
+        await new Promise<void>(resolve => timers.setTimeout(() => resolve(), 300)); // the handset comes to the ear
+        const result = await askPin(
+            call,
+            { timers, say },
+            {
+                pin,
+                prompt: phrases.pinPrompt,
+                wrong: phrases.pinWrong,
+                onWrong: () => {
+                    this.pinGuard.failed(call.number);
+                    this.log.warn(`Wrong PIN from ${who}`);
+                },
+            },
+        );
+        if (result === 'ok') {
+            this.log.info(`PIN of ${who} accepted`);
+            return true;
+        }
+        if (result === 'wrong') {
+            this.log.warn(`Call of ${who}: the PIN was wrong ${PIN_TRIES} times, hanging up`);
+            return bye(phrases.pinLocked);
+        }
+        return false;
+    }
+
+    /** The row of a language in the table "Voices per language" */
+    private voiceRow(language?: string): { voice: string; model: string; gender: string; fallbackVoice: string } {
         const lang = String(language || '').toLowerCase();
         const table = Array.isArray(this.config.ttsVoices)
-            ? (this.config.ttsVoices as Array<{ language?: string; voice?: string }>)
+            ? (this.config.ttsVoices as Array<{
+                  language?: string;
+                  voice?: string;
+                  model?: string;
+                  gender?: string;
+                  fallbackVoice?: string;
+              }>)
             : [];
         const row = lang
             ? table.find(
@@ -237,7 +408,18 @@ class SipPhone extends utils.Adapter {
                           .toLowerCase() === lang,
               )
             : undefined;
-        return String(row?.voice || '').trim();
+        return {
+            voice: String(row?.voice || '').trim(),
+            model: String(row?.model || '').trim(),
+            gender: String(row?.gender || '').trim(),
+            fallbackVoice: String(row?.fallbackVoice || '').trim(),
+        };
+    }
+
+    /** Where speech comes from: ioBroker.voice, or a server with the OpenAI audio API */
+    private speechProvider(): SpeechProvider {
+        const p = String(this.config.ttsProvider || 'voice');
+        return p === 'openrouter' || p === 'openai' ? p : 'voice';
     }
 
     /**
@@ -261,13 +443,177 @@ class SipPhone extends utils.Adapter {
         if (m.file) {
             return loadFile(host, { file: m.file, gainDb, ffmpeg });
         }
-        const request = {
+        const row = this.voiceRow(m.language);
+        const local = {
             instance: String(this.config.ttsInstance || 'voice.0'),
-            voice: m.voice || this.voiceFor(m.language) || String(this.config.ttsVoice || '') || undefined,
+            // with a speech server the voice.0 voice of the language is the fallback voice of its row
+            voice:
+                (this.speechProvider() === 'voice' ? m.voice || row.voice : row.fallbackVoice) ||
+                String(this.config.ttsVoice || '') ||
+                undefined,
             text: String(m.text || ''),
             gainDb,
         };
-        return this.tts.get(request, () => synthesize(host, { ...request, ffmpeg }));
+        const viaVoice = (): Promise<Int16Array> => this.tts.get(local, () => synthesize(host, { ...local, ffmpeg }));
+        const provider = this.speechProvider();
+        if (provider === 'voice') {
+            return viaVoice();
+        }
+        const server: ServerTts = {
+            provider,
+            url: String(this.config.ttsUrl || ''),
+            model: row.model || String(this.config.ttsModel || '').trim() || DEFAULT_MODEL[provider],
+            // a row without a voice but with its own model takes the first voice of that model
+            voice: m.voice || row.voice || (row.model ? '' : String(this.config.ttsServerVoice || '').trim()),
+        };
+        const language = String(m.language || this.systemLanguage || '').toLowerCase();
+        const key = {
+            instance: `${provider}:${server.model}:${language}`,
+            voice: server.voice,
+            text: local.text,
+            gainDb,
+        };
+        return this.tts
+            .get(key, async () => {
+                const apiKey = await this.ttsApiKey(provider);
+                return serverSynthesize(
+                    { ...server, apiKey: apiKey || undefined },
+                    { text: local.text, language, gainDb, ffmpeg },
+                );
+            })
+            .catch((e: unknown) => {
+                if (String(this.config.ttsFallback || 'voice') === 'none') {
+                    throw e;
+                }
+                this.log.warn(`Speech of ${provider} failed, using ${local.instance}: ${(e as Error).message}`);
+                return viaVoice();
+            });
+    }
+
+    /**
+     * The key of the speech server: stored in the adapter, a credential of the central store of admin, or the
+     * credential of the system-wide AI settings of admin.
+     *
+     * @param provider the provider of the speech output
+     */
+    private ttsApiKey(provider: string, c: Record<string, unknown> = this.config): Promise<string> {
+        return resolveApiKey(
+            {
+                getForeignObjectAsync: async id => await this.getForeignObjectAsync(id),
+                getCredential: id => getCredentials(this, id),
+            },
+            {
+                source: keySourceOf(c.ttsKeySource),
+                apiKey: typeof c.ttsApiKey === 'string' ? c.ttsApiKey : '',
+                credentialId: typeof c.ttsCredentialId === 'string' ? c.ttsCredentialId : '',
+                provider,
+            },
+        );
+    }
+
+    /**
+     * The button "Test speech output" of the settings: synthesizes a short text with the values of the form (also
+     * before they are saved) and tells whether the server and its key work. Admin only, not in the help.
+     *
+     * @param c the form values (ttsProvider, ttsUrl, ttsModel, ttsServerVoice, ttsKeySource, ttsApiKey, ttsCredentialId)
+     */
+    private async testSpeech(c: Record<string, unknown>): Promise<{ result?: string; error?: string }> {
+        const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+        const provider = str(c.ttsProvider);
+        const language = this.systemLanguage || 'en';
+        const text = phrasesFor(language).greeting;
+        const started = Date.now();
+        try {
+            let pcm: Int16Array;
+            let what: string;
+            if (provider === 'openrouter' || provider === 'openai') {
+                const model = str(c.ttsModel) || DEFAULT_MODEL[provider];
+                const apiKey = await this.ttsApiKey(provider, c);
+                pcm = await serverSynthesize(
+                    { provider, url: str(c.ttsUrl), apiKey: apiKey || undefined, model, voice: str(c.ttsServerVoice) },
+                    { text, language, ffmpeg: String(this.config.ffmpegPath || '').trim() || ffmpegStatic || 'ffmpeg' },
+                );
+                what = `${provider === 'openrouter' ? 'OpenRouter' : str(c.ttsUrl) || 'OpenAI'}, ${model}`;
+            } else {
+                const instance = str(c.ttsInstance) || String(this.config.ttsInstance || 'voice.0');
+                pcm = await synthesize(
+                    {
+                        sendTo: (i, command, message, opts) =>
+                            this.sendToAsync(i, command, message as ioBroker.MessagePayload, opts),
+                        readFile: () => Promise.reject(new Error('not needed')),
+                    },
+                    { instance, voice: str(c.ttsVoice) || undefined, text },
+                );
+                what = instance;
+            }
+            const seconds = (pcm.length / 8000).toFixed(1);
+            const took = ((Date.now() - started) / 1000).toFixed(1);
+            return { result: `OK: ${what} spoke ${seconds} s of speech in ${took} s` };
+        } catch (e) {
+            return { error: (e as Error).message };
+        }
+    }
+
+    /**
+     * Models and voices for the settings (admin only, not for agents: not in the help).
+     *
+     * @param command getTtsModels or getVoices
+     * @param m provider, model, language
+     */
+    private async settingsList(
+        command: string,
+        m: Record<string, unknown>,
+    ): Promise<Array<{ value: string; label: string }>> {
+        const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+        const provider = str(m.provider) || 'voice';
+        const language = str(m.language).toLowerCase();
+        if (command === 'getSttModels') {
+            if (provider === 'openai') {
+                const ids = await serverSttModels(str(m.url) || OPENAI_URL, str(m.apiKey) || undefined);
+                return ids.map(id => ({ value: id, label: id }));
+            }
+            if (provider !== 'openrouter') {
+                return [];
+            }
+            return (await openRouterModels(fetch, 'transcription')).map(x => ({ value: x.id, label: x.name }));
+        }
+        if (command === 'getTtsModels') {
+            if (provider !== 'openrouter') {
+                return [];
+            }
+            return (await openRouterModels()).map(x => ({ value: x.id, label: x.name }));
+        }
+        if (provider === 'openrouter') {
+            const model = str(m.model) || DEFAULT_MODEL.openrouter;
+            const voices = (await openRouterModels()).find(x => x.id === model)?.voices || [];
+            return voicesForLanguage(voices, language).map(v => ({ value: v, label: v }));
+        }
+        if (provider === 'openai') {
+            return ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'].map(
+                v => ({ value: v, label: v }),
+            );
+        }
+        const instance = str(m.instance) || String(this.config.ttsInstance || 'voice.0');
+        const res = (await this.sendToAsync(instance, 'piperVoices', {}, { timeout: 10_000 })) as unknown;
+        const list = Array.isArray(res)
+            ? res
+            : Array.isArray((res as { voices?: unknown })?.voices)
+              ? (res as { voices: unknown[] }).voices
+              : [];
+        return list
+            .map(v => v as { value?: unknown; label?: unknown; language?: unknown })
+            .filter(v => typeof v.value === 'string')
+            .filter(
+                v =>
+                    !language ||
+                    typeof v.language !== 'string' ||
+                    !v.language ||
+                    v.language.toLowerCase().startsWith(language),
+            )
+            .map(v => ({
+                value: v.value as string,
+                label: typeof v.label === 'string' ? v.label : (v.value as string),
+            }));
     }
 
     private async onStatus(s: StatusEvent): Promise<void> {
@@ -372,6 +718,19 @@ class SipPhone extends utils.Adapter {
         const m = (obj.message && typeof obj.message === 'object' ? obj.message : {}) as Record<string, unknown>;
         if (obj.command === 'help') {
             answer(helpAnswer());
+            return;
+        }
+        if (obj.command === 'testSpeech') {
+            answer(await this.testSpeech(m));
+            return;
+        }
+        if (obj.command === 'getTtsModels' || obj.command === 'getSttModels' || obj.command === 'getVoices') {
+            try {
+                answer(await this.settingsList(obj.command, m));
+            } catch (e) {
+                this.log.debug(`${obj.command}: ${(e as Error).message}`);
+                answer([]);
+            }
             return;
         }
         await this.ready;
@@ -504,6 +863,7 @@ function rulesOf(rows: unknown): IncomingRule[] {
             action: r.action as IncomingRule['action'],
             language: typeof r.language === 'string' ? r.language.trim() : '',
             greeting: typeof r.greeting === 'string' ? r.greeting.trim() : '',
+            pin: r.pin !== false,
         }));
 }
 
