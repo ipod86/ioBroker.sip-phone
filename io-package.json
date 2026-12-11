@@ -1,0 +1,644 @@
+{
+    "common": {
+        "name": "sip-phone",
+        "version": "0.0.1",
+        "news": {
+            "0.0.1": {
+                "en": "First version: registers as an IP phone at the FRITZ!Box, calls numbers, speaks a text (TTS of ioBroker.voice) or plays audio, asks for a confirmation digit with escalation over several numbers",
+                "de": "Erste Version: meldet sich als IP-Telefon an der FRITZ!Box an, ruft Nummern an, spricht einen Text (TTS von ioBroker.voice) oder spielt Audio ab, fragt eine Bestätigungsziffer ab, mit Eskalation über mehrere Nummern",
+                "ru": "Первая версия: регистрируется в FRITZ!Box как IP-телефон, звонит на номера, произносит текст (TTS ioBroker.voice) или проигрывает аудио, запрашивает цифру подтверждения с эскалацией по нескольким номерам",
+                "pt": "Primeira versão: regista-se como telefone IP na FRITZ!Box, liga para números, diz um texto (TTS do ioBroker.voice) ou reproduz áudio, pede um dígito de confirmação com escalonamento por vários números",
+                "nl": "Eerste versie: registreert zich als IP-telefoon bij de FRITZ!Box, belt nummers, spreekt een tekst uit (TTS van ioBroker.voice) of speelt audio af, vraagt een bevestigingscijfer met escalatie over meerdere nummers",
+                "fr": "Première version : s'enregistre comme téléphone IP sur la FRITZ!Box, appelle des numéros, prononce un texte (TTS d'ioBroker.voice) ou lit un audio, demande un chiffre de confirmation avec escalade sur plusieurs numéros",
+                "it": "Prima versione: si registra come telefono IP sulla FRITZ!Box, chiama numeri, pronuncia un testo (TTS di ioBroker.voice) o riproduce audio, chiede una cifra di conferma con escalation su più numeri",
+                "es": "Primera versión: se registra como teléfono IP en la FRITZ!Box, llama a números, dice un texto (TTS de ioBroker.voice) o reproduce audio, pide un dígito de confirmación con escalado por varios números",
+                "pl": "Pierwsza wersja: rejestruje się w FRITZ!Box jako telefon IP, dzwoni na numery, wypowiada tekst (TTS z ioBroker.voice) lub odtwarza dźwięk, prosi o cyfrę potwierdzenia z eskalacją na kilka numerów",
+                "uk": "Перша версія: реєструється у FRITZ!Box як IP-телефон, дзвонить на номери, промовляє текст (TTS ioBroker.voice) або відтворює аудіо, запитує цифру підтвердження з ескалацією за кількома номерами",
+                "zh-cn": "第一个版本：在 FRITZ!Box 上注册为 IP 电话，拨打号码，朗读文本（ioBroker.voice 的 TTS）或播放音频，并通过多个号码逐级请求确认数字"
+            }
+        },
+        "titleLang": {
+            "en": "SIP phone",
+            "de": "SIP-Telefon",
+            "ru": "SIP-телефон",
+            "pt": "Telefone SIP",
+            "nl": "SIP-telefoon",
+            "fr": "Téléphone SIP",
+            "it": "Telefono SIP",
+            "es": "Teléfono SIP",
+            "pl": "Telefon SIP",
+            "uk": "SIP-телефон",
+            "zh-cn": "SIP 电话"
+        },
+        "desc": {
+            "en": "Lightweight SIP phone without Asterisk: registers at the FRITZ!Box, makes voice alarm calls with text to speech and confirmation by digit",
+            "de": "Schlankes SIP-Telefon ohne Asterisk: meldet sich an der FRITZ!Box an, ruft mit Sprachansage an und nimmt eine Bestätigung per Ziffer entgegen",
+            "ru": "Лёгкий SIP-телефон без Asterisk: регистрируется в FRITZ!Box, звонит с голосовым сообщением и принимает подтверждение цифрой",
+            "pt": "Telefone SIP leve sem Asterisk: regista-se na FRITZ!Box, faz chamadas de alarme com voz sintetizada e confirmação por dígito",
+            "nl": "Lichte SIP-telefoon zonder Asterisk: registreert zich bij de FRITZ!Box, belt met gesproken alarmberichten en bevestiging per cijfer",
+            "fr": "Téléphone SIP léger sans Asterisk : s'enregistre sur la FRITZ!Box, passe des appels d'alarme vocaux avec synthèse vocale et confirmation par chiffre",
+            "it": "Telefono SIP leggero senza Asterisk: si registra sulla FRITZ!Box, effettua chiamate di allarme vocali con sintesi vocale e conferma tramite cifra",
+            "es": "Teléfono SIP ligero sin Asterisk: se registra en la FRITZ!Box, hace llamadas de alarma con voz sintetizada y confirmación por dígito",
+            "pl": "Lekki telefon SIP bez Asteriska: rejestruje się w FRITZ!Box, wykonuje połączenia alarmowe z syntezą mowy i potwierdzeniem cyfrą",
+            "uk": "Легкий SIP-телефон без Asterisk: реєструється у FRITZ!Box, дзвонить із голосовим повідомленням і приймає підтвердження цифрою",
+            "zh-cn": "无需 Asterisk 的轻量级 SIP 电话：在 FRITZ!Box 上注册，拨打带语音合成的报警电话并通过数字确认"
+        },
+        "authors": [
+            "sadam6752-tech <sadam6752@gmail.com>"
+        ],
+        "keywords": [
+            "sip",
+            "phone",
+            "telephone",
+            "fritzbox",
+            "voip",
+            "alarm",
+            "tts",
+            "dtmf"
+        ],
+        "licenseInformation": {
+            "type": "free",
+            "license": "MIT"
+        },
+        "platform": "Javascript/Node.js",
+        "icon": "sip-phone.png",
+        "enabled": true,
+        "extIcon": "https://raw.githubusercontent.com/sadam6752-tech/ioBroker.sip-phone/main/admin/sip-phone.png",
+        "readme": "https://github.com/sadam6752-tech/ioBroker.sip-phone/blob/main/README.md",
+        "loglevel": "info",
+        "tier": 3,
+        "mode": "daemon",
+        "type": "communication",
+        "compact": true,
+        "connectionType": "local",
+        "dataSource": "push",
+        "messagebox": true,
+        "supportedMessages": {
+            "help": true
+        },
+        "declareUsedResources": true,
+        "adminUI": {
+            "config": "json"
+        },
+        "dependencies": [
+            {
+                "js-controller": ">=7.0.7"
+            }
+        ],
+        "globalDependencies": [
+            {
+                "admin": ">=7.6.20"
+            }
+        ]
+    },
+    "encryptedNative": [
+        "password"
+    ],
+    "protectedNative": [
+        "password"
+    ],
+    "native": {
+        "registrar": "192.168.178.1",
+        "registrarPort": 5060,
+        "username": "",
+        "password": "",
+        "displayName": "ioBroker",
+        "localAddress": "",
+        "sipPort": 5062,
+        "rtpPortMin": 40000,
+        "rtpPortMax": 40019,
+        "expires": 300,
+        "nat": "auto",
+        "codecs": "PCMA,PCMU",
+        "dtmfMode": "info",
+        "ttsInstance": "voice.0",
+        "ttsVoice": "",
+        "gainDb": 0,
+        "ffmpegPath": "",
+        "allowList": "",
+        "ringSec": 30,
+        "maxCallSec": 120,
+        "callsPerHour": 20
+    },
+    "objects": [],
+    "instanceObjects": [
+        {
+            "_id": "info",
+            "type": "channel",
+            "common": {
+                "name": {
+                    "en": "Information",
+                    "de": "Information",
+                    "ru": "Информация",
+                    "pt": "Informação",
+                    "nl": "Informatie",
+                    "fr": "Informations",
+                    "it": "Informazioni",
+                    "es": "Información",
+                    "pl": "Informacje",
+                    "uk": "Інформація",
+                    "zh-cn": "信息"
+                }
+            },
+            "native": {}
+        },
+        {
+            "_id": "info.connection",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Registered",
+                    "de": "Angemeldet",
+                    "ru": "Зарегистрирован",
+                    "pt": "Registado",
+                    "nl": "Geregistreerd",
+                    "fr": "Enregistré",
+                    "it": "Registrato",
+                    "es": "Registrado",
+                    "pl": "Zarejestrowany",
+                    "uk": "Зареєстровано",
+                    "zh-cn": "已注册"
+                },
+                "type": "boolean",
+                "role": "indicator.connected",
+                "read": true,
+                "write": false,
+                "def": false
+            },
+            "native": {}
+        },
+        {
+            "_id": "info.status",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Registration status",
+                    "de": "Anmeldestatus",
+                    "ru": "Статус регистрации",
+                    "pt": "Estado do registo",
+                    "nl": "Registratiestatus",
+                    "fr": "État de l'enregistrement",
+                    "it": "Stato della registrazione",
+                    "es": "Estado del registro",
+                    "pl": "Stan rejestracji",
+                    "uk": "Стан реєстрації",
+                    "zh-cn": "注册状态"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "info.lastError",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Last error",
+                    "de": "Letzter Fehler",
+                    "ru": "Последняя ошибка",
+                    "pt": "Último erro",
+                    "nl": "Laatste fout",
+                    "fr": "Dernière erreur",
+                    "it": "Ultimo errore",
+                    "es": "Último error",
+                    "pl": "Ostatni błąd",
+                    "uk": "Остання помилка",
+                    "zh-cn": "最后的错误"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call",
+            "type": "channel",
+            "common": {
+                "name": {
+                    "en": "Call",
+                    "de": "Anruf",
+                    "ru": "Звонок",
+                    "pt": "Chamada",
+                    "nl": "Oproep",
+                    "fr": "Appel",
+                    "it": "Chiamata",
+                    "es": "Llamada",
+                    "pl": "Połączenie",
+                    "uk": "Дзвінок",
+                    "zh-cn": "通话"
+                }
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.state",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Call state",
+                    "de": "Anrufstatus",
+                    "ru": "Состояние звонка",
+                    "pt": "Estado da chamada",
+                    "nl": "Oproepstatus",
+                    "fr": "État de l'appel",
+                    "it": "Stato della chiamata",
+                    "es": "Estado de la llamada",
+                    "pl": "Stan połączenia",
+                    "uk": "Стан дзвінка",
+                    "zh-cn": "通话状态"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": "idle",
+                "states": {
+                    "idle": "idle",
+                    "dialing": "dialing",
+                    "ringing": "ringing",
+                    "connected": "connected",
+                    "ended": "ended"
+                }
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.direction",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Direction",
+                    "de": "Richtung",
+                    "ru": "Направление",
+                    "pt": "Direção",
+                    "nl": "Richting",
+                    "fr": "Direction de l'appel",
+                    "it": "Direzione",
+                    "es": "Dirección de la llamada",
+                    "pl": "Kierunek",
+                    "uk": "Напрямок",
+                    "zh-cn": "方向"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.number",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Number",
+                    "de": "Nummer",
+                    "ru": "Номер",
+                    "pt": "Número",
+                    "nl": "Nummer van de andere kant",
+                    "fr": "Numéro",
+                    "it": "Numero",
+                    "es": "Número de la otra parte",
+                    "pl": "Numer",
+                    "uk": "Номер",
+                    "zh-cn": "号码"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.name",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Name",
+                    "de": "Name des Gesprächspartners",
+                    "ru": "Имя",
+                    "pt": "Nome",
+                    "nl": "Naam",
+                    "fr": "Nom",
+                    "it": "Nome dell'interlocutore",
+                    "es": "Nombre",
+                    "pl": "Nazwa",
+                    "uk": "Ім'я",
+                    "zh-cn": "名称"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.id",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Call ID",
+                    "de": "Anruf-ID",
+                    "ru": "ID звонка",
+                    "pt": "ID da chamada",
+                    "nl": "Oproep-ID",
+                    "fr": "ID de l'appel",
+                    "it": "ID chiamata",
+                    "es": "ID de llamada",
+                    "pl": "ID połączenia",
+                    "uk": "ID дзвінка",
+                    "zh-cn": "通话 ID"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.startedAt",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Started at",
+                    "de": "Begonnen um",
+                    "ru": "Начало",
+                    "pt": "Iniciada às",
+                    "nl": "Begonnen om",
+                    "fr": "Commencé à",
+                    "it": "Iniziata alle",
+                    "es": "Iniciada a las",
+                    "pl": "Rozpoczęto o",
+                    "uk": "Початок",
+                    "zh-cn": "开始时间"
+                },
+                "type": "number",
+                "role": "date",
+                "read": true,
+                "write": false,
+                "def": 0
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.duration",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Duration",
+                    "de": "Dauer",
+                    "ru": "Длительность",
+                    "pt": "Duração",
+                    "nl": "Duur",
+                    "fr": "Durée",
+                    "it": "Durata",
+                    "es": "Duración",
+                    "pl": "Czas trwania",
+                    "uk": "Тривалість",
+                    "zh-cn": "时长"
+                },
+                "type": "number",
+                "role": "value",
+                "read": true,
+                "write": false,
+                "def": 0,
+                "unit": "s"
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.result",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Result",
+                    "de": "Ergebnis",
+                    "ru": "Результат",
+                    "pt": "Resultado",
+                    "nl": "Resultaat",
+                    "fr": "Résultat",
+                    "it": "Risultato",
+                    "es": "Resultado de la llamada",
+                    "pl": "Wynik",
+                    "uk": "Результат",
+                    "zh-cn": "结果"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.dtmf",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Received digits",
+                    "de": "Empfangene Ziffern",
+                    "ru": "Принятые цифры",
+                    "pt": "Dígitos recebidos",
+                    "nl": "Ontvangen cijfers",
+                    "fr": "Chiffres reçus",
+                    "it": "Cifre ricevute",
+                    "es": "Dígitos recibidos",
+                    "pl": "Odebrane cyfry",
+                    "uk": "Отримані цифри",
+                    "zh-cn": "收到的数字"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.dial",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Dial number",
+                    "de": "Nummer wählen",
+                    "ru": "Набрать номер",
+                    "pt": "Marcar número",
+                    "nl": "Nummer kiezen",
+                    "fr": "Composer le numéro",
+                    "it": "Componi numero",
+                    "es": "Marcar número",
+                    "pl": "Wybierz numer",
+                    "uk": "Набрати номер",
+                    "zh-cn": "拨号"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": true,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.say",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Say text",
+                    "de": "Text sprechen",
+                    "ru": "Произнести текст",
+                    "pt": "Dizer texto",
+                    "nl": "Tekst uitspreken",
+                    "fr": "Prononcer le texte",
+                    "it": "Pronuncia testo",
+                    "es": "Decir texto",
+                    "pl": "Wypowiedz tekst",
+                    "uk": "Промовити текст",
+                    "zh-cn": "朗读文本"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": true,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.play",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Play audio",
+                    "de": "Audio abspielen",
+                    "ru": "Проиграть аудио",
+                    "pt": "Reproduzir áudio",
+                    "nl": "Audio afspelen",
+                    "fr": "Lire l'audio",
+                    "it": "Riproduci audio",
+                    "es": "Reproducir audio",
+                    "pl": "Odtwórz dźwięk",
+                    "uk": "Відтворити аудіо",
+                    "zh-cn": "播放音频"
+                },
+                "type": "string",
+                "role": "text.url",
+                "read": true,
+                "write": true,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.sendDtmf",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Send digits",
+                    "de": "Ziffern senden",
+                    "ru": "Отправить цифры",
+                    "pt": "Enviar dígitos",
+                    "nl": "Cijfers verzenden",
+                    "fr": "Envoyer des chiffres",
+                    "it": "Invia cifre",
+                    "es": "Enviar dígitos",
+                    "pl": "Wyślij cyfry",
+                    "uk": "Надіслати цифри",
+                    "zh-cn": "发送数字"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": true,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.hangup",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Hang up",
+                    "de": "Auflegen",
+                    "ru": "Положить трубку",
+                    "pt": "Desligar",
+                    "nl": "Ophangen",
+                    "fr": "Raccrocher",
+                    "it": "Riaggancia",
+                    "es": "Colgar",
+                    "pl": "Rozłącz",
+                    "uk": "Покласти слухавку",
+                    "zh-cn": "挂断"
+                },
+                "type": "boolean",
+                "role": "button",
+                "read": false,
+                "write": true,
+                "def": false
+            },
+            "native": {}
+        },
+        {
+            "_id": "history",
+            "type": "channel",
+            "common": {
+                "name": {
+                    "en": "History",
+                    "de": "Verlauf",
+                    "ru": "История",
+                    "pt": "Histórico",
+                    "nl": "Geschiedenis",
+                    "fr": "Historique",
+                    "it": "Cronologia",
+                    "es": "Historial",
+                    "pl": "Historia",
+                    "uk": "Історія",
+                    "zh-cn": "历史"
+                }
+            },
+            "native": {}
+        },
+        {
+            "_id": "history.lastCalls",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Last calls",
+                    "de": "Letzte Anrufe",
+                    "ru": "Последние звонки",
+                    "pt": "Últimas chamadas",
+                    "nl": "Laatste oproepen",
+                    "fr": "Derniers appels",
+                    "it": "Ultime chiamate",
+                    "es": "Últimas llamadas",
+                    "pl": "Ostatnie połączenia",
+                    "uk": "Останні дзвінки",
+                    "zh-cn": "最近通话"
+                },
+                "type": "string",
+                "role": "json",
+                "read": true,
+                "write": false,
+                "def": "[]"
+            },
+            "native": {}
+        }
+    ]
+}

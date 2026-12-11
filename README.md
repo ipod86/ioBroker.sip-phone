@@ -1,0 +1,160 @@
+![Logo](admin/sip-phone.png)
+
+# ioBroker.sip-phone
+
+[![NPM version](https://img.shields.io/npm/v/iobroker.sip-phone.svg)](https://www.npmjs.com/package/iobroker.sip-phone)
+[![Downloads](https://img.shields.io/npm/dm/iobroker.sip-phone.svg)](https://www.npmjs.com/package/iobroker.sip-phone)
+[![License](https://img.shields.io/github/license/sadam6752-tech/ioBroker.sip-phone.svg)](LICENSE)
+
+[![NPM](https://nodei.co/npm/iobroker.sip-phone.png?downloads=true)](https://nodei.co/npm/iobroker.sip-phone/)
+
+![Test and Release](https://github.com/sadam6752-tech/ioBroker.sip-phone/workflows/Test%20and%20Release/badge.svg)
+
+## SIP phone adapter for ioBroker
+
+A lightweight telephone for ioBroker — no Asterisk, no Docker, nothing to install on the system (ffmpeg comes with
+the adapter). The adapter registers as an
+IP phone at an [AVM FRITZ!Box](https://fritz.com/) (or any SIP registrar that speaks UDP and Digest
+authentication) and:
+
+- calls a number and speaks a text (text to speech of [ioBroker.voice](https://github.com/ioBroker/ioBroker.voice))
+  or plays an audio file;
+- asks for a confirmation digit ("water in the cellar, press 1") and calls the next number of a list when nobody
+  confirms — a voice alarm with escalation;
+- sends digits into a call (e.g. to open a door at an intercom);
+- describes itself to AI agents (`help`) and takes part in the shared `phone.*` commands of ioBroker.assistant.
+
+Incoming calls are planned for a later version; until then the adapter refuses them, so the other phones keep
+ringing.
+
+## Setup in the FRITZ!Box
+
+1. **Telephony › Telephone Devices › Set Up New Device › Telephone › LAN/WLAN (IP phone)**.
+2. Give it a name (e.g. "ioBroker"), a user name and a password.
+3. Choose the outgoing number. Incoming numbers are not needed.
+4. Recommended: set a **call barring** for paid and foreign numbers for this device.
+5. Keep "Allow login from the Internet" switched **off**.
+
+## Settings
+
+| Tab | Setting | Meaning |
+| --- | --- | --- |
+| Connection | Registrar | Address of the FRITZ!Box (an IP address is safer than `fritz.box`) |
+| | User name, Password | The IP phone of the FRITZ!Box; the password is stored encrypted |
+| | Own SIP port | UDP port of the adapter, default 5062 (5060 is often taken) |
+| | RTP ports | UDP ports for the voice, one even port per call (default 40000–40019) |
+| | Behind a router (NAT) | Automatic: the adapter registers with the address the FRITZ!Box sees. Needed when another router sits between ioBroker and the FRITZ!Box; no port forwarding is needed |
+| | Test connection | Shows the registration of the running instance |
+| Audio | Codecs | G.711 A-law (PCMA) and µ-law (PCMU) |
+| | Send digits as | SIP INFO (what the FRITZ!Box uses) or RFC 2833 events; received digits are understood both ways |
+| | Speech output | The ioBroker.voice instance and its voice |
+| | Path of ffmpeg | Only for MP3, OGG and similar files; empty = the ffmpeg that comes with the adapter ([ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)); speech and WAV need no ffmpeg |
+| | Test call | Calls a number and speaks a text |
+| Outgoing calls | Allowed numbers | One pattern per line, `*` = any digits (`**6*`, `0171*`). Empty = only internal numbers `**…` |
+| | Ring time, Longest call, Calls per hour | Limits |
+
+**Emergency numbers (110, 112, 911 …) are never called**, whatever the allow list says.
+
+## Commands (`sendTo`)
+
+| Command | Message | Answer |
+| --- | --- | --- |
+| `call` | `{to, text?, file?, voice?, repeat?, ringSec?, wait?}` | `{ok, call, number, result, seconds}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
+| `ask` | `{to, text, answers?, repeat?, timeoutSec?, confirmText?}`; `to` may be a list | `{answer, label, number, call, attempts}` or `{error, reason: 'NO_ANSWER', attempts}` |
+| `say` | `{text \| file, call?}` | `{ok}` when spoken |
+| `sendDtmf` | `{digits, call?}` | `{ok}` |
+| `hangup` | `{call?}` | `{ok}` |
+| `getCalls` | `{}` | `{calls: [...]}` |
+| `getStatus` | `{}` | `{registered, status, …}` |
+| `help` | `{}` | `{help, commands}` |
+
+`result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `failed`. Errors are
+`{error, reason}` with `NOT_CONNECTED`, `NOT_ALLOWED`, `BAD_REQUEST`, `BUSY`, `NOT_FOUND`, `NO_ANSWER`. A
+voicemail that takes the call counts as `answered` — use `ask` when a person must confirm.
+
+`file` is an http(s) URL, `iobfile://<instance>/<path>`, a data URL or base64. Paths on the host are not accepted.
+
+### Example: water alarm with confirmation
+
+```js
+on({ id: 'zigbee.0.cellar_leak.detected', val: true, change: 'ne' }, async () => {
+    const r = await sendToAsync(
+        'sip-phone.0',
+        'ask',
+        {
+            to: ['0171…', '**610'], // one after another until someone confirms
+            text: 'Achtung! Wasseralarm im Keller. Drücke die 1, um den Alarm zu bestätigen.',
+            answers: { 1: 'confirmed' },
+            repeat: 3,
+            timeoutSec: 45,
+        },
+        { timeout: 5 * 60_000 },
+    );
+    if (r.error) {
+        sendTo('telegram.0', 'send', { text: `Water alarm: nobody reached (${r.reason})` });
+    }
+});
+```
+
+### Example: just say something
+
+```js
+sendTo('sip-phone.0', 'call', { to: '**9', text: 'Das Essen ist fertig!' }); // **9 rings all phones
+```
+
+## States
+
+| State | Meaning |
+| --- | --- |
+| `info.connection` | `true` while registered |
+| `info.status`, `info.lastError` | Registration status and last error |
+| `call.state` | `idle`, `dialing`, `ringing`, `connected`, `ended` |
+| `call.number`, `call.name`, `call.id`, `call.startedAt`, `call.duration`, `call.result` | The current or last call |
+| `call.dtmf` | Digits received in the current call |
+| `call.dial` (writable) | Write a number to call it; a text written to `call.say` shortly before is spoken |
+| `call.say`, `call.play` (writable) | Text or audio URL: spoken into the running call, or remembered for the next `call.dial` |
+| `call.sendDtmf` (writable) | Digits to send |
+| `call.hangup` (writable) | Ends the call |
+| `history.lastCalls` | The last 20 calls as JSON |
+
+## Network
+
+The adapter uses one UDP port for SIP (default 5062) and one UDP port per call from the RTP range. Behind a second
+router (e.g. a UniFi gateway in front of the FRITZ!Box) it works without port forwarding: it registers with the
+address the FRITZ!Box sees, keeps that mapping open every 15 seconds and sends voice first. SIP from any address
+other than the registrar is ignored.
+
+## Changelog
+
+<!--
+    Placeholder for the next version (at the beginning of the line):
+    ### **WORK IN PROGRESS**
+-->
+
+### 0.0.1 (2026-12-11)
+
+- (@sadam6752-tech) First version: registers as an IP phone at the FRITZ!Box, calls numbers, speaks a text (TTS of ioBroker.voice) or plays audio, asks for a confirmation digit with escalation over several numbers
+
+## License
+
+MIT License
+
+Copyright (c) 2026 sadam6752-tech <sadam6752@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

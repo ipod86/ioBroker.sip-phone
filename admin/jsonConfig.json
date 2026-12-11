@@ -1,0 +1,345 @@
+{
+    "i18n": true,
+    "type": "tabs",
+    "items": {
+        "_connection": {
+            "type": "panel",
+            "label": "Connection",
+            "items": {
+                "registrar": {
+                    "type": "text",
+                    "label": "Registrar (FRITZ!Box)",
+                    "help": "Address of the FRITZ!Box, e.g. 192.168.178.1",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "registrarPort": {
+                    "type": "number",
+                    "label": "SIP port of the registrar",
+                    "min": 1,
+                    "max": 65535,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 3,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "username": {
+                    "type": "text",
+                    "label": "User name",
+                    "help": "In the FRITZ!Box: Telephony › Telephone Devices › Set Up New Device › Telephone › LAN/WLAN (IP phone)",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "password": {
+                    "type": "password",
+                    "label": "Password",
+                    "repeat": false,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "displayName": {
+                    "type": "text",
+                    "label": "Display name",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "localAddress": {
+                    "type": "ip",
+                    "label": "Own address (empty = automatic)",
+                    "listenOnAllPorts": false,
+                    "onlyIp4": true,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "sipPort": {
+                    "type": "port",
+                    "label": "Own SIP port",
+                    "min": 1024,
+                    "max": 65535,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 3,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "rtpPortMin": {
+                    "type": "port",
+                    "label": "First RTP port",
+                    "min": 1024,
+                    "max": 65534,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 3,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "rtpPortMax": {
+                    "type": "port",
+                    "label": "Last RTP port",
+                    "min": 1025,
+                    "max": 65535,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 3,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "expires": {
+                    "type": "number",
+                    "label": "Registration time (s)",
+                    "min": 60,
+                    "max": 3600,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 3,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "nat": {
+                    "type": "select",
+                    "label": "Behind a router (NAT)",
+                    "help": "Automatic: the phone registers with the address the FRITZ!Box sees, needed when another router sits between ioBroker and the FRITZ!Box",
+                    "options": [
+                        {
+                            "value": "auto",
+                            "label": "Automatic (recommended)"
+                        },
+                        {
+                            "value": "off",
+                            "label": "Off"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 9,
+                    "lg": 6,
+                    "xl": 6
+                },
+                "_testConnection": {
+                    "type": "sendTo",
+                    "command": "testConnection",
+                    "label": "Test connection",
+                    "help": "Shows the registration of the running instance (save the settings first)",
+                    "showProcess": true,
+                    "variant": "outlined",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                }
+            }
+        },
+        "_audio": {
+            "type": "panel",
+            "label": "Audio",
+            "items": {
+                "codecs": {
+                    "type": "select",
+                    "label": "Codecs",
+                    "options": [
+                        {
+                            "value": "PCMA,PCMU",
+                            "label": "PCMA, then PCMU"
+                        },
+                        {
+                            "value": "PCMU,PCMA",
+                            "label": "PCMU, then PCMA"
+                        },
+                        {
+                            "value": "PCMA",
+                            "label": "Only PCMA"
+                        },
+                        {
+                            "value": "PCMU",
+                            "label": "Only PCMU"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "dtmfMode": {
+                    "type": "select",
+                    "label": "Send digits as",
+                    "help": "Received digits are always understood in both ways",
+                    "options": [
+                        {
+                            "value": "info",
+                            "label": "SIP INFO (FRITZ!Box)"
+                        },
+                        {
+                            "value": "rfc2833",
+                            "label": "RFC 2833 events"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsInstance": {
+                    "type": "instance",
+                    "adapter": "voice",
+                    "label": "Speech output (TTS)",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsVoice": {
+                    "type": "text",
+                    "label": "Voice (empty = default of the instance)",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "gainDb": {
+                    "type": "number",
+                    "label": "Volume of messages (dB)",
+                    "min": -20,
+                    "max": 20,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 3,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "ffmpegPath": {
+                    "type": "text",
+                    "label": "Path of ffmpeg (only for MP3, OGG …)",
+                    "help": "Empty = the ffmpeg that comes with the adapter. Speech and WAV files need no ffmpeg.",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8
+                },
+                "_testNumber": {
+                    "type": "text",
+                    "label": "Test number",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "_testText": {
+                    "type": "text",
+                    "label": "Test text",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 8,
+                    "lg": 5,
+                    "xl": 5
+                },
+                "_testCall": {
+                    "type": "sendTo",
+                    "command": "testCall",
+                    "label": "Test call",
+                    "help": "Calls the test number and speaks the test text (the number must be allowed)",
+                    "jsonData": "{\"number\":\"${data._testNumber}\",\"text\":\"${data._testText}\"}",
+                    "disabled": "!data._testNumber",
+                    "showProcess": true,
+                    "variant": "outlined",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 4,
+                    "xl": 4
+                }
+            }
+        },
+        "_outgoing": {
+            "type": "panel",
+            "label": "Outgoing calls",
+            "items": {
+                "allowList": {
+                    "type": "text",
+                    "minRows": 4,
+                    "maxRows": 12,
+                    "label": "Allowed numbers (one pattern per line)",
+                    "help": "* stands for any digits, e.g. **6* or 0171*. Empty: only internal numbers (**…). Emergency numbers are never called.",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8
+                },
+                "ringSec": {
+                    "type": "number",
+                    "label": "Ring time (s)",
+                    "min": 5,
+                    "max": 300,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "maxCallSec": {
+                    "type": "number",
+                    "label": "Longest call (s, 0 = no limit)",
+                    "min": 0,
+                    "max": 3600,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "callsPerHour": {
+                    "type": "number",
+                    "label": "Calls per hour (0 = no limit)",
+                    "min": 0,
+                    "max": 1000,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 4,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "_barring": {
+                    "type": "staticText",
+                    "text": "Also set a call barring for paid and foreign numbers for this device in the FRITZ!Box as a second protection.",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                }
+            }
+        }
+    }
+}

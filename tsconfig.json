@@ -1,0 +1,23 @@
+// Root tsconfig: type checking for the editor and `npm run check`; tsconfig.build.json compiles src/ into build/
+{
+    "extends": "@tsconfig/node22/tsconfig.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "outDir": "./build",
+        "rootDir": "./src",
+        "module": "Node16",
+        "moduleResolution": "node16",
+        "resolveJsonModule": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "strict": true,
+        "noImplicitOverride": true,
+        "noUnusedLocals": true,
+        "useUnknownInCatchVariables": false,
+        "sourceMap": true,
+        "inlineSources": true,
+        "types": ["node", "@iobroker/types"]
+    },
+    "include": ["src/**/*.ts"],
+    "exclude": ["build/**", "node_modules/**"]
+}

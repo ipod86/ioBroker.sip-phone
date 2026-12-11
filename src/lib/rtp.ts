@@ -1,0 +1,270 @@
+/*
+ * One RTP stream (RFC 3550) for one call: G.711 at 20 ms per packet, telephone-event (RFC 4733) in and out.
+ * The phone always sends — silence when it has nothing to say — so the NAT mapping and the call stay alive
+ * (stage 0: RTP works through UniFi and the FRITZ!Box without port forwarding because we send first).
+ *
+ * Packets are accepted only from the address the remote SDP named; when they arrive from another port of that
+ * address the stream follows them (symmetric RTP).
+ */
+
+import * as dgram from 'node:dgram';
+import * as crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import * as g711 from './audio/g711';
+import type { Codec } from './sip/sdp';
+import type { Logger, Timers } from './types';
+
+export const FRAME = 160; // samples per 20 ms at 8 kHz
+const DTMF_CODES = '0123456789*#ABCD';
+
+export interface RtpOptions {
+    localIp: string;
+    portMin: number;
+    portMax: number;
+    timers: Timers;
+    log: Logger;
+}
+
+interface Queued {
+    pcm: Int16Array;
+    pos: number;
+    resolve: () => void;
+    reject: (e: Error) => void;
+}
+
+/** The RTP stream of one call. */
+export class RtpSession extends EventEmitter {
+    private socket: dgram.Socket | null = null;
+    port = 0;
+    remote = { address: '', port: 0 };
+    codec: Codec = { name: 'PCMA', pt: 8 };
+    eventPt: number | null = null;
+    private readonly ssrc = crypto.randomBytes(4).readUInt32BE(0);
+    private seq = crypto.randomBytes(2).readUInt16BE(0);
+    private ts = crypto.randomBytes(4).readUInt32BE(0);
+    private marker = true;
+    private readonly queue: Queued[] = [];
+    private readonly dtmfOut: Array<{ digit: string; sent: number }> = [];
+    private timer: unknown = null;
+    private started = 0;
+    private frames = 0;
+    received = 0;
+    sent = 0;
+    private lastEventTs = -1;
+    private eventTs = 0;
+    private closed = false;
+
+    constructor(private readonly opts: RtpOptions) {
+        super();
+    }
+
+    /** Binds an even port of the configured range. */
+    async open(): Promise<void> {
+        const { portMin, portMax, localIp } = this.opts;
+        let lastError: Error | null = null;
+        const first = portMin + ((portMin & 1) === 1 ? 1 : 0);
+        // start at a random even port of the range so two quick calls do not fight for the same one
+        const count = Math.max(1, Math.floor((portMax - first) / 2) + 1);
+        const offset = crypto.randomInt(count);
+        for (let i = 0; i < count; i++) {
+            const port = first + ((offset + i) % count) * 2;
+            const sock = dgram.createSocket('udp4');
+            try {
+                await new Promise<void>((resolve, reject) => {
+                    sock.once('error', reject);
+                    sock.bind(port, localIp, () => {
+                        sock.removeListener('error', reject);
+                        resolve();
+                    });
+                });
+                this.socket = sock;
+                this.port = port;
+                sock.on('message', (buf, rinfo) => this.onPacket(buf, rinfo));
+                sock.on('error', e => this.opts.log.debug(`RTP socket: ${e.message}`));
+                return;
+            } catch (e) {
+                lastError = e as Error;
+                sock.close();
+            }
+        }
+        throw new Error(`no free RTP port in ${portMin}–${portMax}: ${lastError?.message}`);
+    }
+
+    /**
+     * Sets the remote side and starts sending.
+     */
+    start(address: string, port: number, codec: Codec, eventPt: number | null): void {
+        this.remote = { address, port };
+        this.codec = codec;
+        this.eventPt = eventPt;
+        if (!this.timer && !this.closed) {
+            this.started = Date.now();
+            this.frames = 0;
+            this.tick();
+        }
+    }
+
+    /** Sends every frame that is due, then sleeps until the next one. */
+    private tick(): void {
+        this.timer = null;
+        if (this.closed) {
+            return;
+        }
+        const due = Math.floor((Date.now() - this.started) / 20) + 1;
+        // after a long stall (a busy event loop) skip ahead instead of sending a burst
+        if (due - this.frames > 10) {
+            this.frames = due - 1;
+        }
+        while (this.frames < due) {
+            this.sendFrame();
+            this.frames++;
+        }
+        const wait = Math.max(1, this.started + this.frames * 20 - Date.now());
+        this.timer = this.opts.timers.setTimeout(() => this.tick(), wait);
+    }
+
+    /** Sends one 20 ms packet: a DTMF event, the next piece of audio, or silence. */
+    private sendFrame(): void {
+        if (this.dtmfOut.length && this.eventPt != null) {
+            this.sendDtmfFrame(this.eventPt);
+            this.ts = (this.ts + FRAME) >>> 0;
+            return;
+        }
+        const pcm = new Int16Array(FRAME);
+        const cur = this.queue[0];
+        if (cur) {
+            const n = Math.min(FRAME, cur.pcm.length - cur.pos);
+            pcm.set(cur.pcm.subarray(cur.pos, cur.pos + n));
+            cur.pos += n;
+            if (cur.pos >= cur.pcm.length) {
+                this.queue.shift();
+                cur.resolve();
+            }
+        }
+        this.sendPacket(this.codec.pt, g711.encode(pcm, this.codec.name), this.ts);
+        this.ts = (this.ts + FRAME) >>> 0;
+    }
+
+    /**
+     * One packet of the current RFC 4733 event: 100 ms tone, three end packets, 40 ms pause.
+     */
+    private sendDtmfFrame(eventPt: number): void {
+        const ev = this.dtmfOut[0];
+        if (ev.sent === 0) {
+            this.eventTs = this.ts;
+            this.marker = true;
+        }
+        const code = DTMF_CODES.indexOf(ev.digit);
+        const step = ev.sent;
+        ev.sent++;
+        if (step < 5) {
+            const dur = (step + 1) * FRAME;
+            this.sendPacket(eventPt, Buffer.from([code, 10, (dur >> 8) & 0xff, dur & 0xff]), this.eventTs);
+        } else if (step < 8) {
+            const dur = 5 * FRAME;
+            this.sendPacket(eventPt, Buffer.from([code, 0x80 | 10, (dur >> 8) & 0xff, dur & 0xff]), this.eventTs);
+        } else {
+            // pause between digits: silence
+            this.sendPacket(this.codec.pt, g711.encode(new Int16Array(FRAME), this.codec.name), this.ts);
+            if (step >= 9) {
+                this.dtmfOut.shift();
+            }
+        }
+    }
+
+    private sendPacket(pt: number, payload: Buffer, ts: number): void {
+        if (!this.socket || !this.remote.port) {
+            return;
+        }
+        const head = Buffer.alloc(12);
+        head[0] = 0x80;
+        head[1] = (this.marker ? 0x80 : 0) | (pt & 0x7f);
+        this.marker = false;
+        head.writeUInt16BE(this.seq, 2);
+        head.writeUInt32BE(ts >>> 0, 4);
+        head.writeUInt32BE(this.ssrc, 8);
+        this.seq = (this.seq + 1) & 0xffff;
+        this.sent++;
+        this.socket.send(Buffer.concat([head, payload]), this.remote.port, this.remote.address, () => undefined);
+    }
+
+    /**
+     * Plays 8 kHz samples after what is already queued; resolves when the last sample was sent.
+     */
+    play(pcm: Int16Array): Promise<void> {
+        if (this.closed) {
+            return Promise.reject(new Error('call ended'));
+        }
+        return new Promise((resolve, reject) => {
+            this.queue.push({ pcm, pos: 0, resolve, reject });
+        });
+    }
+
+    /** Drops what is still queued (the caller pressed a digit during the message). */
+    stopPlaying(): void {
+        for (const q of this.queue.splice(0)) {
+            q.resolve();
+        }
+    }
+
+    /**
+     * Sends digits as RFC 4733 events; false when the remote did not offer telephone-event.
+     */
+    sendDtmf(digits: string): boolean {
+        if (this.eventPt == null) {
+            return false;
+        }
+        for (const d of digits.toUpperCase()) {
+            if (DTMF_CODES.includes(d)) {
+                this.dtmfOut.push({ digit: d, sent: 0 });
+            }
+        }
+        return true;
+    }
+
+    private onPacket(buf: Buffer, rinfo: dgram.RemoteInfo): void {
+        if (buf.length < 12 || buf[0] >> 6 !== 2 || rinfo.address !== this.remote.address) {
+            return;
+        }
+        if (rinfo.port !== this.remote.port) {
+            this.opts.log.debug(`RTP follows the remote to port ${rinfo.port}`);
+            this.remote.port = rinfo.port;
+        }
+        this.received++;
+        const pt = buf[1] & 0x7f;
+        const cc = buf[0] & 0x0f;
+        let off = 12 + cc * 4;
+        if (buf[0] & 0x10 && buf.length >= off + 4) {
+            off += 4 + buf.readUInt16BE(off + 2) * 4; // header extension
+        }
+        const payload = buf.subarray(off);
+        if (pt === this.eventPt && payload.length >= 4) {
+            const ts = buf.readUInt32BE(4);
+            if (payload[1] & 0x80 && ts !== this.lastEventTs) {
+                // the end packet comes three times: report the event once
+                this.lastEventTs = ts;
+                const digit = DTMF_CODES[payload[0]];
+                if (digit) {
+                    this.emit('dtmf', digit);
+                }
+            }
+        } else if ((pt === 0 || pt === 8) && this.listenerCount('audio')) {
+            this.emit('audio', g711.decode(payload, pt === 0 ? 'PCMU' : 'PCMA'));
+        }
+    }
+
+    /** Stops sending and closes the port. */
+    close(): void {
+        if (this.closed) {
+            return;
+        }
+        this.closed = true;
+        this.opts.timers.clearTimeout(this.timer);
+        this.timer = null;
+        for (const q of this.queue.splice(0)) {
+            q.reject(new Error('call ended'));
+        }
+        this.socket?.close();
+        this.socket = null;
+    }
+}

@@ -1,0 +1,650 @@
+/*
+ * The SIP user agent: one UDP socket towards the registrar (the FRITZ!Box), transactions with the retransmission
+ * timers of RFC 3261 (17.1), digest authentication, the registration and its refresh, and the NAT handling found in
+ * stage 0: the FRITZ!Box sends an INVITE only to the address in Contact, so behind a router that translates the
+ * address (UniFi in front of the FRITZ!Box) the phone registers with the address the registrar saw (Via
+ * received/rport) and keeps the mapping open with a keepalive.
+ *
+ * SIP from any other address than the registrar is dropped without an answer.
+ */
+
+import * as dgram from 'node:dgram';
+import { promises as dns } from 'node:dns';
+import { EventEmitter } from 'node:events';
+// only for the bounded wait while the adapter stops, when its own timers are no longer available
+import { setTimeout as sleep } from 'node:timers/promises';
+import * as sip from './message';
+import { authorize, parseChallenge } from './digest';
+import type { Logger, Timers } from '../types';
+
+export const T1 = 500;
+const T2 = 4000;
+export const TIMEOUT = 64 * T1; // Timer B / F: 32 s
+
+export type UaStatus = 'stopped' | 'registering' | 'registered' | 'auth failed' | 'unreachable' | 'failed';
+
+export interface UaOptions {
+    /** Address of the registrar (IP or name) */
+    registrar: string;
+    /** Its port, default 5060 */
+    registrarPort?: number;
+    /** User name of the IP phone */
+    username: string;
+    /** Its password */
+    password: string;
+    /** Name shown on the other phones */
+    displayName?: string;
+    /** Own UDP port, 0 = any */
+    localPort?: number;
+    /** Own address; empty = the one the system uses towards the registrar */
+    localAddress?: string;
+    /** auto: register with the address the registrar saw */
+    nat?: 'auto' | 'off';
+    /** Asked registration time in seconds */
+    expires?: number;
+    /** Keepalive interval for the NAT mapping, 0 = off */
+    keepaliveSec?: number;
+    /** User-Agent header */
+    userAgent?: string;
+    /** Timer functions (the adapter's, so they end with it) */
+    timers: Timers;
+    log: Logger;
+}
+
+export interface RequestSpec {
+    method: string;
+    uri: string;
+    /** From value with tag */
+    from: string;
+    /** To value (with tag inside a dialog) */
+    to: string;
+    callId: string;
+    cseq: number;
+    headers?: sip.HeaderList;
+    body?: string;
+    /** Content-Type of the body */
+    contentType?: string;
+    /** Via branch (new when missing) */
+    branch?: string;
+}
+
+export interface ReplyOptions {
+    headers?: sip.HeaderList;
+    body?: string;
+    contentType?: string;
+    toTag?: string;
+}
+
+/** Answers a request from the registrar */
+export type Reply = (status: number, reason: string, o?: ReplyOptions) => void;
+
+export interface StatusEvent {
+    status: UaStatus;
+    error: string;
+    registered: boolean;
+}
+
+interface ClientTransaction {
+    resolve: (res: sip.SipMessage) => void;
+    reject: (e: Error) => void;
+    onProvisional?: (res: sip.SipMessage) => void;
+    timer: unknown;
+    retransmit: unknown;
+    method: string;
+    text: string;
+    gotProvisional: boolean;
+}
+
+const ALLOW = 'INVITE, ACK, CANCEL, BYE, OPTIONS, INFO, UPDATE, NOTIFY';
+
+/** SIP user agent with registration, transactions and digest authentication. */
+export class SipUA extends EventEmitter {
+    readonly opts: Required<Omit<UaOptions, 'timers' | 'log'>>;
+    private readonly timers: Timers;
+    private readonly log: Logger;
+    private socket: dgram.Socket | null = null;
+    registrarIp = '';
+    localIp = '';
+    localPort = 0;
+    /** Address in Contact and Via: the own one, or the one the registrar saw (NAT) */
+    contactHost = '';
+    contactPort = 0;
+    registered = false;
+    status: UaStatus = 'stopped';
+    lastError = '';
+    grantedExpires = 0;
+    registeredSince = 0;
+    private readonly regCallId = `${sip.randomId(10)}@iobroker`;
+    private readonly regTag = sip.randomId(6);
+    private regCseq = 0;
+    private stopped = true;
+    /** The adapter is stopping: no more timers (they would be refused), only bounded waits */
+    closing = false;
+    private readonly clients = new Map<string, ClientTransaction>();
+    /** Responses of server transactions, to answer a retransmitted request again */
+    private readonly servers = new Map<string, { text: string; until: number }>();
+    private refreshTimer: unknown = null;
+    private keepaliveTimer: unknown = null;
+    private retryDelay = 5000;
+
+    constructor(opts: UaOptions) {
+        super();
+        const { timers, log, ...rest } = opts;
+        this.opts = {
+            registrarPort: 5060,
+            displayName: '',
+            localPort: 0,
+            localAddress: '',
+            nat: 'auto',
+            expires: 300,
+            keepaliveSec: 15,
+            userAgent: 'ioBroker.sip-phone',
+            ...rest,
+        };
+        this.timers = timers;
+        this.log = log;
+    }
+
+    /** AOR of the phone */
+    get aor(): string {
+        return `sip:${this.opts.username}@${this.registrarHostForUri()}`;
+    }
+
+    /** Host part used in URIs towards the registrar */
+    registrarHostForUri(): string {
+        return this.registrarIp || this.opts.registrar;
+    }
+
+    /** From value of the phone, without tag */
+    fromValue(): string {
+        const name = this.opts.displayName ? `"${this.opts.displayName.replace(/"/g, '')}" ` : '';
+        return `${name}<${this.aor}>`;
+    }
+
+    contactValue(): string {
+        return `<sip:${this.opts.username}@${this.contactHost}:${this.contactPort}>`;
+    }
+
+    /**
+     * Opens the socket and registers. Resolves when the socket is open; the registration goes on in the background
+     * and is reported with the event "status".
+     */
+    async start(): Promise<void> {
+        this.stopped = false;
+        const found = await dns.lookup(this.opts.registrar, { family: 4 });
+        this.registrarIp = found.address;
+        this.localIp = this.opts.localAddress || (await this.routeAddress(this.registrarIp));
+        const sock = dgram.createSocket('udp4');
+        this.socket = sock;
+        await new Promise<void>((resolve, reject) => {
+            sock.once('error', reject);
+            sock.bind(this.opts.localPort || 0, this.localIp, () => {
+                sock.removeListener('error', reject);
+                resolve();
+            });
+        });
+        sock.on('error', e => this.log.warn(`SIP socket: ${e.message}`));
+        sock.on('message', (buf, rinfo) => this.onDatagram(buf, rinfo));
+        this.localPort = sock.address().port;
+        this.contactHost = this.localIp;
+        this.contactPort = this.localPort;
+        this.log.debug(`SIP socket on ${this.localIp}:${this.localPort}, registrar ${this.registrarIp}`);
+        this.setStatus('registering');
+        void this.registerLoop(true);
+        if (this.opts.keepaliveSec > 0) {
+            this.keepaliveTimer = this.timers.setInterval(
+                () => this.sendRaw('\r\n\r\n'),
+                this.opts.keepaliveSec * 1000,
+            );
+        }
+    }
+
+    /**
+     * The local address the system uses towards an address.
+     */
+    routeAddress(ip: string): Promise<string> {
+        return new Promise((resolve, reject) => {
+            const s = dgram.createSocket('udp4');
+            s.once('error', e => {
+                s.close();
+                reject(e);
+            });
+            s.connect(9, ip, () => {
+                const a = s.address().address;
+                s.close();
+                resolve(a);
+            });
+        });
+    }
+
+    /**
+     * Removes the registration and closes the socket.
+     */
+    async stop(waitMs = 2000): Promise<void> {
+        if (this.stopped) {
+            return;
+        }
+        this.stopped = true;
+        this.closing = true;
+        this.timers.clearTimeout(this.refreshTimer);
+        this.timers.clearInterval(this.keepaliveTimer);
+        this.refreshTimer = null;
+        this.keepaliveTimer = null;
+        if (this.registered) {
+            await Promise.race([this.register(0, '*').catch(() => undefined), sleep(waitMs)]);
+        }
+        this.registered = false;
+        for (const [, c] of this.clients) {
+            this.timers.clearTimeout(c.timer);
+            this.timers.clearTimeout(c.retransmit);
+            c.reject(new Error('stopped'));
+        }
+        this.clients.clear();
+        this.socket?.close();
+        this.socket = null;
+        this.setStatus('stopped');
+    }
+
+    private setStatus(status: UaStatus, error = ''): void {
+        const changed = status !== this.status || error !== this.lastError;
+        this.status = status;
+        this.lastError = error;
+        if (changed) {
+            const ev: StatusEvent = { status, error, registered: this.registered };
+            this.emit('status', ev);
+        }
+    }
+
+    /**
+     * Registers and keeps the registration: at the start the old bindings of the account are removed
+     * (Contact: *), refreshes at 60 % of the granted time, retries with a growing delay after a failure and
+     * stops for good when the registrar refuses the password.
+     */
+    async registerLoop(firstRun = false): Promise<void> {
+        if (this.stopped) {
+            return;
+        }
+        try {
+            if (firstRun) {
+                // learns the address the registrar sees, and removes leftovers of an earlier run
+                const res = await this.register(0, '*').catch((e: Error) => {
+                    this.log.debug(`Removing old registrations: ${e.message}`);
+                    return null;
+                });
+                if (res) {
+                    this.learnAddress(res);
+                }
+            }
+            let res = await this.register(this.opts.expires);
+            if (res.status === 200 && this.learnAddress(res)) {
+                // the address the registrar sees changed: register again with it
+                res = await this.register(this.opts.expires);
+            }
+            if (this.stopped) {
+                return;
+            }
+            if (res.status === 200) {
+                this.grantedExpires = this.expiresOf(res);
+                if (!this.registered) {
+                    this.registeredSince = Date.now();
+                }
+                this.registered = true;
+                this.retryDelay = 5000;
+                this.setStatus('registered');
+                const refresh = Math.max(20, Math.floor(this.grantedExpires * 0.6)) * 1000;
+                this.refreshTimer = this.timers.setTimeout(() => void this.registerLoop(false), refresh);
+                return;
+            }
+            this.registered = false;
+            if (res.status === 401 || res.status === 403 || res.status === 407) {
+                // a wrong password tried again and again gets the address blocked
+                this.setStatus('auth failed', `${res.status} ${res.reason}`);
+                this.log.error(
+                    `The registrar refused the user name or password (${res.status} ${res.reason}). ` +
+                        'Correct them in the settings; no further attempts until then.',
+                );
+                return;
+            }
+            throw new Error(`${res.status} ${res.reason}`);
+        } catch (e) {
+            if (this.stopped) {
+                return;
+            }
+            const message = (e as Error).message;
+            this.registered = false;
+            this.setStatus(/timeout/i.test(message) ? 'unreachable' : 'failed', message);
+            this.log.warn(`Registration failed (${message}), next attempt in ${Math.round(this.retryDelay / 1000)} s`);
+            this.refreshTimer = this.timers.setTimeout(() => void this.registerLoop(false), this.retryDelay);
+            this.retryDelay = Math.min(300_000, this.retryDelay * 2);
+        }
+    }
+
+    /**
+     * Takes the address the registrar saw from the Via of a response (NAT mode "auto").
+     *
+     * @returns true when the contact address changed
+     */
+    learnAddress(res: sip.SipMessage): boolean {
+        if (this.opts.nat !== 'auto') {
+            return false;
+        }
+        const via = sip.first(res, 'via');
+        const received = sip.param(via, 'received');
+        const rport = Number(sip.param(via, 'rport'));
+        const host = received || this.contactHost;
+        const port = rport > 0 ? rport : this.contactPort;
+        if (host !== this.contactHost || port !== this.contactPort) {
+            if (host !== this.localIp || port !== this.localPort) {
+                this.log.info(`The registrar sees this phone as ${host}:${port} (NAT), registering with that address`);
+            }
+            this.contactHost = host;
+            this.contactPort = port;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Granted registration time in seconds from a 200 OK of a REGISTER
+     */
+    expiresOf(res: sip.SipMessage): number {
+        for (const c of res.headers.contact || []) {
+            if (sip.uriOf(c) === sip.uriOf(this.contactValue())) {
+                const e = Number(sip.param(c, 'expires'));
+                if (e > 0) {
+                    return e;
+                }
+            }
+        }
+        const e = Number(sip.first(res, 'expires'));
+        return e > 0 ? e : this.opts.expires;
+    }
+
+    /**
+     * One REGISTER with authentication; contact '*' removes every binding.
+     */
+    register(expires: number, contact?: '*'): Promise<sip.SipMessage> {
+        const uri = `sip:${this.registrarHostForUri()}`;
+        return this.requestWithAuth(cseq => ({
+            method: 'REGISTER',
+            uri,
+            from: `${this.fromValue()};tag=${this.regTag}`,
+            to: this.fromValue(),
+            callId: this.regCallId,
+            cseq,
+            headers: [
+                ['Contact', contact === '*' ? '*' : this.contactValue()],
+                ['Expires', String(expires)],
+                ['Allow', ALLOW],
+            ],
+        }));
+    }
+
+    /**
+     * Sends a request; answers a 401/407 once with credentials. The CSeq comes from `nextCseq` or the
+     * registration counter.
+     */
+    async requestWithAuth(
+        make: (cseq: number) => RequestSpec,
+        opts: {
+            onProvisional?: (res: sip.SipMessage) => void;
+            nextCseq?: () => number;
+            onSent?: (spec: RequestSpec) => void;
+        } = {},
+    ): Promise<sip.SipMessage> {
+        const next = opts.nextCseq || (() => ++this.regCseq);
+        let spec = make(next());
+        spec.branch = spec.branch || sip.newBranch();
+        opts.onSent?.(spec);
+        let res = await this.request(spec, opts.onProvisional);
+        if (res.status === 401 || res.status === 407) {
+            const ch = parseChallenge(sip.first(res, res.status === 401 ? 'www-authenticate' : 'proxy-authenticate'));
+            if (!ch) {
+                return res;
+            }
+            spec = make(next());
+            const value = authorize(ch, {
+                username: this.opts.username,
+                password: this.opts.password,
+                method: spec.method,
+                uri: spec.uri,
+            });
+            spec.headers = [
+                ...(spec.headers || []),
+                [res.status === 401 ? 'Authorization' : 'Proxy-Authorization', value],
+            ];
+            spec.branch = spec.branch || sip.newBranch();
+            opts.onSent?.(spec);
+            res = await this.request(spec, opts.onProvisional);
+        }
+        return res;
+    }
+
+    buildRequest(spec: RequestSpec): string {
+        const headers: sip.HeaderList = [
+            ['Via', `SIP/2.0/UDP ${this.contactHost}:${this.contactPort};branch=${spec.branch};rport`],
+            ['Max-Forwards', '70'],
+            ['From', spec.from],
+            ['To', spec.to],
+            ['Call-ID', spec.callId],
+            ['CSeq', `${spec.cseq} ${spec.method}`],
+            ['User-Agent', this.opts.userAgent],
+            ...(spec.headers || []),
+        ];
+        if (spec.body) {
+            headers.push(['Content-Type', spec.contentType || 'application/sdp']);
+        }
+        return sip.build({ method: spec.method, uri: spec.uri, headers, body: spec.body || '' });
+    }
+
+    /**
+     * Sends a request as a client transaction; rejects with "timeout" after 32 s without a final response.
+     */
+    request(spec: RequestSpec, onProvisional?: (res: sip.SipMessage) => void): Promise<sip.SipMessage> {
+        if (!this.socket) {
+            return Promise.reject(new Error('not started'));
+        }
+        spec.branch = spec.branch || sip.newBranch();
+        const text = this.buildRequest(spec);
+        const key = `${spec.branch}|${spec.method}`;
+        return new Promise((resolve, reject) => {
+            const entry: ClientTransaction = {
+                resolve,
+                reject,
+                onProvisional,
+                method: spec.method,
+                text,
+                gotProvisional: false,
+                timer: null,
+                retransmit: null,
+            };
+            this.clients.set(key, entry);
+            this.sendRaw(text);
+            if (this.closing) {
+                return; // one try without retransmissions; stop() waits a bounded time for the answer
+            }
+            let interval = T1;
+            const again = (): void => {
+                if (!this.clients.has(key) || entry.gotProvisional) {
+                    return;
+                }
+                this.sendRaw(text);
+                interval = spec.method === 'INVITE' ? interval * 2 : Math.min(interval * 2, T2);
+                entry.retransmit = this.timers.setTimeout(again, interval);
+            };
+            entry.retransmit = this.timers.setTimeout(again, interval);
+            entry.timer = this.timers.setTimeout(() => {
+                // an INVITE that rings waits for the answer, the caller ends it with CANCEL
+                if (spec.method === 'INVITE' && entry.gotProvisional) {
+                    return;
+                }
+                this.clients.delete(key);
+                this.timers.clearTimeout(entry.retransmit);
+                reject(new Error(`timeout: no answer to ${spec.method}`));
+            }, TIMEOUT);
+        });
+    }
+
+    /**
+     * Ends a pending client transaction without an answer (the INVITE after a CANCEL that got no final answer).
+     */
+    abandon(branch: string, method: string): void {
+        const key = `${branch}|${method}`;
+        const c = this.clients.get(key);
+        if (c) {
+            this.clients.delete(key);
+            this.timers.clearTimeout(c.timer);
+            this.timers.clearTimeout(c.retransmit);
+            c.reject(new Error('cancelled'));
+        }
+    }
+
+    /**
+     * Sends a request without a transaction (ACK).
+     */
+    sendStateless(spec: RequestSpec): void {
+        spec.branch = spec.branch || sip.newBranch();
+        this.sendRaw(this.buildRequest(spec));
+    }
+
+    /**
+     * A datagram to the registrar
+     */
+    sendRaw(text: string): void {
+        this.socket?.send(text, this.opts.registrarPort, this.registrarIp, e => {
+            if (e) {
+                this.log.debug(`SIP send: ${e.message}`);
+            }
+        });
+    }
+
+    private onDatagram(buf: Buffer, rinfo: dgram.RemoteInfo): void {
+        if (rinfo.address !== this.registrarIp) {
+            return; // only the registrar talks to this phone
+        }
+        const msg = sip.parse(buf);
+        if (!msg) {
+            return; // keepalive answer or garbage
+        }
+        if (msg.status) {
+            this.onResponse(msg);
+        } else {
+            this.onRequest(msg);
+        }
+    }
+
+    private onResponse(res: sip.SipMessage): void {
+        const branch = sip.param(sip.first(res, 'via'), 'branch') || '';
+        const { method } = sip.cseqOf(res);
+        const key = `${branch}|${method}`;
+        const status = res.status || 0;
+        const c = this.clients.get(key);
+        if (!c) {
+            // a retransmitted 200 OK of an INVITE: the dialog sends its ACK again
+            if (method === 'INVITE' && status >= 200 && status < 300) {
+                this.emit('invite-2xx-again', res);
+            }
+            return;
+        }
+        if (status < 200) {
+            c.gotProvisional = true;
+            this.timers.clearTimeout(c.retransmit);
+            c.onProvisional?.(res);
+            return;
+        }
+        this.clients.delete(key);
+        this.timers.clearTimeout(c.timer);
+        this.timers.clearTimeout(c.retransmit);
+        if (method === 'INVITE' && status >= 300) {
+            // ACK of a failed INVITE belongs to the transaction: same branch, To with the tag of the answer
+            this.ackFailure(c.text, res);
+        }
+        c.resolve(res);
+    }
+
+    private ackFailure(inviteText: string, res: sip.SipMessage): void {
+        const inv = sip.parse(inviteText);
+        if (!inv) {
+            return;
+        }
+        const { seq } = sip.cseqOf(inv);
+        this.sendRaw(
+            sip.build({
+                method: 'ACK',
+                uri: inv.uri || '',
+                headers: [
+                    ['Via', sip.first(inv, 'via')],
+                    ['Max-Forwards', '70'],
+                    ['From', sip.first(inv, 'from')],
+                    ['To', sip.first(res, 'to')],
+                    ['Call-ID', sip.first(inv, 'call-id')],
+                    ['CSeq', `${seq} ACK`],
+                ],
+            }),
+        );
+    }
+
+    private onRequest(req: sip.SipMessage): void {
+        const method = req.method || '';
+        if (method === 'ACK') {
+            this.emit('ack', req);
+            return;
+        }
+        const branch = sip.param(sip.first(req, 'via'), 'branch') || '';
+        const key = `${branch}|${method}`;
+        const now = Date.now();
+        for (const [k, v] of this.servers) {
+            if (v.until < now) {
+                this.servers.delete(k);
+            }
+        }
+        const cached = this.servers.get(key);
+        if (cached) {
+            if (cached.text) {
+                this.sendRaw(cached.text); // a retransmission: the same answer again
+            }
+            return;
+        }
+        this.servers.set(key, { text: '', until: now + TIMEOUT });
+        let answered = false;
+        const reply: Reply = (status, reason, o = {}) => {
+            const text = this.buildResponse(req, status, reason, o);
+            this.sendRaw(text);
+            if (status >= 200) {
+                answered = true;
+                this.servers.set(key, { text, until: Date.now() + TIMEOUT });
+            }
+        };
+        if (method === 'OPTIONS') {
+            reply(200, 'OK', { headers: [['Allow', ALLOW]] });
+            return;
+        }
+        const handled = this.emit('request', req, reply);
+        if (!handled && !answered) {
+            reply(
+                method === 'INVITE' ? 486 : 481,
+                method === 'INVITE' ? 'Busy Here' : 'Call/Transaction Does Not Exist',
+            );
+        }
+    }
+
+    buildResponse(req: sip.SipMessage, status: number, reason: string, o: ReplyOptions): string {
+        let to = sip.first(req, 'to');
+        if (status > 100 && sip.param(to, 'tag') === undefined) {
+            to += `;tag=${o.toTag || sip.randomId(6)}`;
+        }
+        const headers: sip.HeaderList = [
+            ...(req.headers.via || []).map((v): [string, string] => ['Via', v]),
+            ['From', sip.first(req, 'from')],
+            ['To', to],
+            ['Call-ID', sip.first(req, 'call-id')],
+            ['CSeq', sip.first(req, 'cseq')],
+            ['User-Agent', this.opts.userAgent],
+            ...(o.headers || []),
+        ];
+        if (o.body) {
+            headers.push(['Content-Type', o.contentType || 'application/sdp']);
+        }
+        return sip.build({ status, reason, headers, body: o.body || '' });
+    }
+}

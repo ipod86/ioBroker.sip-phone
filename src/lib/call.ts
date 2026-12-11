@@ -1,0 +1,433 @@
+/*
+ * One outgoing call: INVITE with an SDP offer, ringing, CANCEL when nobody answers, ACK, the RTP stream, DTMF in
+ * both directions (SIP INFO application/dtmf-relay — the only way the FRITZ!Box 6590 sends digits — and RFC 4733),
+ * re-INVITE/UPDATE of a session timer, and BYE from either side.
+ */
+
+import { EventEmitter } from 'node:events';
+import * as sip from './sip/message';
+import { buildSdp, parseSdp, pickCodec, type CodecName } from './sip/sdp';
+import { RtpSession } from './rtp';
+import type { Reply, SipUA } from './sip/ua';
+import type { Logger, Timers } from './types';
+
+const EVENT_PT = 101;
+
+export type CallState = 'dialing' | 'ringing' | 'connected' | 'ended';
+export type CallResult = 'answered' | 'confirmed' | 'busy' | 'no-answer' | 'rejected' | 'cancelled' | 'failed';
+export type DtmfMode = 'info' | 'rfc2833';
+
+export interface CallOptions {
+    ua: SipUA;
+    number: string;
+    codecs: CodecName[];
+    dtmfMode: DtmfMode;
+    rtpPortMin: number;
+    rtpPortMax: number;
+    timers: Timers;
+    log: Logger;
+}
+
+/**
+ * The result of a failed INVITE.
+ */
+export function resultOf(status: number): CallResult {
+    if (status === 486 || status === 600) {
+        return 'busy';
+    }
+    if (status === 408 || status === 480 || status === 487) {
+        return 'no-answer';
+    }
+    if (status === 603 || status === 403) {
+        return 'rejected';
+    }
+    return 'failed';
+}
+
+/** One outgoing call and its dialog. */
+export class Call extends EventEmitter {
+    private readonly ua: SipUA;
+    readonly id = sip.randomId(6);
+    readonly callId = `${sip.randomId(12)}@iobroker`;
+    readonly number: string;
+    name = '';
+    readonly direction = 'out';
+    state: CallState = 'dialing';
+    result: CallResult | '' = '';
+    /** Text for the log: why the call ended */
+    reason = '';
+    codec: CodecName | '' = '';
+    private readonly localTag = sip.randomId(6);
+    private remoteTag = '';
+    private remoteTarget = '';
+    private cseq = Math.floor(Math.random() * 1000) + 1;
+    readonly startedAt = Date.now();
+    connectedAt = 0;
+    endedAt = 0;
+    /** Digits received in this call */
+    dtmf = '';
+    private inviteBranch = '';
+    private inviteCseq = 0;
+    private inviteUri = '';
+    private sdpVersion = Math.floor(Date.now() / 1000);
+    rtp: RtpSession | null = null;
+    private cancelRequested = false;
+    /** Result to report for a call given up while ringing */
+    private cancelResult: CallResult = 'cancelled';
+    private byeSent = false;
+    /** Resolves with the result when the call has ended */
+    readonly ended: Promise<CallResult>;
+
+    constructor(private readonly opts: CallOptions) {
+        super();
+        this.ua = opts.ua;
+        this.number = opts.number;
+        this.ended = new Promise(resolve => this.once('end', (r: CallResult) => resolve(r)));
+    }
+
+    /** Seconds since the call was answered */
+    get seconds(): number {
+        if (!this.connectedAt) {
+            return 0;
+        }
+        return Math.round(((this.endedAt || Date.now()) - this.connectedAt) / 1000);
+    }
+
+    private fromValue(): string {
+        return `${this.ua.fromValue()};tag=${this.localTag}`;
+    }
+
+    /** Their To value (with tag inside the dialog) */
+    private toValue(): string {
+        const to = `<${this.inviteUri}>`;
+        return this.remoteTag ? `${to};tag=${this.remoteTag}` : to;
+    }
+
+    private localSdp(): string {
+        return buildSdp({
+            address: this.ua.contactHost,
+            port: this.rtp ? this.rtp.port : 0,
+            codecs: this.opts.codecs,
+            telephoneEvent: EVENT_PT,
+            sessionId: this.sdpVersion,
+            version: this.sdpVersion,
+        });
+    }
+
+    /**
+     * Dials and waits until the call is answered or has failed.
+     *
+     * @param ringSec - Give up after this long without an answer
+     * @returns true when answered
+     */
+    async dial(ringSec: number): Promise<boolean> {
+        this.inviteUri = `sip:${this.number}@${this.ua.registrarHostForUri()}`;
+        const rtp = new RtpSession({
+            localIp: this.ua.localIp,
+            portMin: this.opts.rtpPortMin,
+            portMax: this.opts.rtpPortMax,
+            timers: this.opts.timers,
+            log: this.opts.log,
+        });
+        this.rtp = rtp;
+        try {
+            await rtp.open();
+        } catch (e) {
+            this.finish('failed', (e as Error).message);
+            return false;
+        }
+        rtp.on('dtmf', (d: string) => this.onDigit(d));
+        this.setState('dialing');
+        const ringTimer = this.opts.timers.setTimeout(() => {
+            if (this.state === 'dialing' || this.state === 'ringing') {
+                this.cancel('no-answer');
+            }
+        }, ringSec * 1000);
+        let res: sip.SipMessage;
+        try {
+            res = await this.ua.requestWithAuth(
+                cseq => ({
+                    method: 'INVITE',
+                    uri: this.inviteUri,
+                    from: this.fromValue(),
+                    to: this.toValue(),
+                    callId: this.callId,
+                    cseq,
+                    headers: [
+                        ['Contact', this.ua.contactValue()],
+                        ['Allow', 'INVITE, ACK, CANCEL, BYE, OPTIONS, INFO, UPDATE'],
+                    ],
+                    body: this.localSdp(),
+                }),
+                {
+                    nextCseq: () => this.cseq++,
+                    onSent: spec => {
+                        this.inviteBranch = spec.branch || '';
+                        this.inviteCseq = spec.cseq;
+                        if (this.cancelRequested) {
+                            // the CANCEL came while the credentials were being added: cancel this INVITE too
+                            this.opts.timers.setTimeout(() => this.sendCancel(), 200);
+                        }
+                    },
+                    onProvisional: r => this.onProvisional(r),
+                },
+            );
+        } catch (e) {
+            this.opts.timers.clearTimeout(ringTimer);
+            this.finish(this.cancelRequested ? this.cancelResult : 'failed', (e as Error).message);
+            return false;
+        }
+        this.opts.timers.clearTimeout(ringTimer);
+        const status = res.status || 0;
+        if (status >= 300) {
+            this.finish(
+                this.cancelRequested && status === 487 ? this.cancelResult : resultOf(status),
+                `${status} ${res.reason}`,
+            );
+            return false;
+        }
+        this.remoteTag = sip.param(sip.first(res, 'to'), 'tag') || '';
+        this.remoteTarget = sip.uriOf(sip.first(res, 'contact')) || this.inviteUri;
+        this.name = sip.displayName(sip.first(res, 'to')) || this.name;
+        this.sendAck(res);
+        this.ua.on('invite-2xx-again', this.onRetransmitted2xx);
+        if (this.cancelRequested) {
+            // answered at the moment the CANCEL left: end it properly
+            await this.hangup(this.cancelResult);
+            return false;
+        }
+        const media = parseSdp(res.body);
+        const codec = media ? pickCodec(media, this.opts.codecs) : null;
+        if (!media || !codec || !media.port) {
+            await this.hangup('failed', 'no common codec');
+            return false;
+        }
+        rtp.start(media.address, media.port, codec, media.telephoneEvent);
+        this.codec = codec.name;
+        this.connectedAt = Date.now();
+        this.setState('connected');
+        return true;
+    }
+
+    /**
+     * A retransmitted 200 OK of the INVITE: send the ACK again
+     */
+    private readonly onRetransmitted2xx = (res: sip.SipMessage): void => {
+        if (sip.first(res, 'call-id') === this.callId) {
+            this.sendAck(res);
+        }
+    };
+
+    private onProvisional(res: sip.SipMessage): void {
+        if (res.status === 180 || res.status === 183) {
+            this.name = sip.displayName(sip.first(res, 'to')) || this.name;
+            if (this.state === 'dialing') {
+                this.setState('ringing');
+            }
+        }
+    }
+
+    /**
+     * ACK of the 200 OK of the INVITE
+     */
+    private sendAck(res: sip.SipMessage): void {
+        const { seq } = sip.cseqOf(res);
+        this.ua.sendStateless({
+            method: 'ACK',
+            uri: this.remoteTarget,
+            from: this.fromValue(),
+            to: sip.first(res, 'to'),
+            callId: this.callId,
+            cseq: seq,
+            headers: [['Contact', this.ua.contactValue()]],
+        });
+    }
+
+    /**
+     * Gives up ringing and reports the given result.
+     */
+    cancel(result: CallResult): void {
+        if (this.cancelRequested || this.state === 'connected' || this.state === 'ended') {
+            return;
+        }
+        this.cancelRequested = true;
+        this.cancelResult = result;
+        this.sendCancel();
+    }
+
+    /** Sends CANCEL for the INVITE in flight. */
+    private sendCancel(): void {
+        if (!this.inviteBranch) {
+            return;
+        }
+        const branch = this.inviteBranch;
+        this.ua
+            .request({
+                method: 'CANCEL',
+                uri: this.inviteUri,
+                from: this.fromValue(),
+                to: `<${this.inviteUri}>`,
+                callId: this.callId,
+                cseq: this.inviteCseq,
+                branch,
+            })
+            .catch((e: Error) => this.opts.log.debug(`CANCEL: ${e.message}`))
+            .finally(() => {
+                // no 487 within 32 s: give the INVITE up ourselves
+                if (!this.ua.closing) {
+                    this.opts.timers.setTimeout(() => this.ua.abandon(branch, 'INVITE'), 32_000);
+                }
+            });
+    }
+
+    /**
+     * Ends the call: BYE when connected, CANCEL when ringing.
+     *
+     * @param result - Result when it is not "answered"
+     * @param reason - Text for the log
+     */
+    async hangup(result?: CallResult, reason = ''): Promise<void> {
+        if (this.state === 'ended') {
+            return;
+        }
+        if (this.state !== 'connected' && !this.remoteTag) {
+            this.cancel(result || 'cancelled');
+            return;
+        }
+        if (!this.byeSent) {
+            this.byeSent = true;
+            try {
+                await this.inDialog('BYE');
+            } catch (e) {
+                this.opts.log.debug(`BYE: ${(e as Error).message}`);
+            }
+        }
+        this.finish(result || this.endResult(), reason);
+    }
+
+    /** Result of a call that was answered ("confirmed" when the caller already set it) */
+    private endResult(): CallResult {
+        return this.result || 'answered';
+    }
+
+    /** Marks an answered call as confirmed by a digit. */
+    confirm(): void {
+        this.result = 'confirmed';
+    }
+
+    /**
+     * Sends a request inside the dialog.
+     */
+    private inDialog(method: string, o: { body?: string; contentType?: string } = {}): Promise<sip.SipMessage> {
+        return this.ua.requestWithAuth(
+            cseq => ({
+                method,
+                uri: this.remoteTarget,
+                from: this.fromValue(),
+                to: this.toValue(),
+                callId: this.callId,
+                cseq,
+                headers: [['Contact', this.ua.contactValue()]],
+                body: o.body,
+                contentType: o.contentType,
+            }),
+            { nextCseq: () => this.cseq++ },
+        );
+    }
+
+    /**
+     * Sends digits 0-9 * # A-D: SIP INFO (one request per digit), or RFC 4733 when set so and offered.
+     */
+    async sendDtmf(digits: string): Promise<void> {
+        if (this.state !== 'connected') {
+            throw new Error('no call connected');
+        }
+        const clean = digits.toUpperCase().replace(/[^0-9*#A-D]/g, '');
+        if (this.opts.dtmfMode === 'rfc2833' && this.rtp?.sendDtmf(clean)) {
+            return;
+        }
+        for (const d of clean) {
+            const res = await this.inDialog('INFO', {
+                body: `Signal=${d}\r\nDuration=160\r\n`,
+                contentType: 'application/dtmf-relay',
+            });
+            if (res.status && res.status >= 300) {
+                throw new Error(`INFO refused: ${res.status} ${res.reason}`);
+            }
+        }
+    }
+
+    /**
+     * A request of the remote inside this dialog.
+     */
+    onRequest(req: sip.SipMessage, reply: Reply): void {
+        const method = req.method;
+        if (method === 'BYE') {
+            reply(200, 'OK');
+            this.finish(this.state === 'connected' ? this.endResult() : 'failed', 'remote hung up');
+            return;
+        }
+        if (method === 'INFO') {
+            reply(200, 'OK');
+            const type = sip.first(req, 'content-type').toLowerCase();
+            const signal = /Signal\s*=\s*([0-9*#A-D]|1[0-6])/i.exec(req.body);
+            if (type.startsWith('application/dtmf-relay') && signal) {
+                const s = signal[1].toUpperCase();
+                this.onDigit(s === '10' ? '*' : s === '11' ? '#' : s);
+            } else if (type.startsWith('application/dtmf')) {
+                const d = req.body.trim().toUpperCase();
+                if (/^[0-9*#A-D]$/.test(d)) {
+                    this.onDigit(d);
+                }
+            }
+            return;
+        }
+        if (method === 'INVITE' || method === 'UPDATE') {
+            // session timer refresh or hold: keep our stream as it is
+            const media = parseSdp(req.body);
+            if (media && media.port && this.rtp && media.address) {
+                const codec = pickCodec(media, this.opts.codecs);
+                if (codec) {
+                    this.rtp.start(media.address, media.port, codec, media.telephoneEvent);
+                    this.rtp.remote = { address: media.address, port: media.port };
+                    this.rtp.codec = codec;
+                }
+            }
+            this.sdpVersion++;
+            reply(200, 'OK', {
+                headers: [['Contact', this.ua.contactValue()]],
+                body: req.body || method === 'INVITE' ? this.localSdp() : '',
+                toTag: this.localTag,
+            });
+            return;
+        }
+        if (method === 'CANCEL') {
+            reply(200, 'OK');
+            return;
+        }
+        reply(501, 'Not Implemented');
+    }
+
+    private onDigit(digit: string): void {
+        this.dtmf += digit;
+        this.emit('dtmf', digit);
+    }
+
+    private setState(state: CallState): void {
+        this.state = state;
+        this.emit('state', state);
+    }
+
+    private finish(result: CallResult, reason = ''): void {
+        if (this.state === 'ended') {
+            return;
+        }
+        this.result = result;
+        this.reason = reason;
+        this.endedAt = Date.now();
+        this.rtp?.close();
+        this.ua.removeListener('invite-2xx-again', this.onRetransmitted2xx);
+        this.setState('ended');
+        this.emit('end', result);
+    }
+}
