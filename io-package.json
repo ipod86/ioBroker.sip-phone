@@ -93,10 +93,12 @@
         ]
     },
     "encryptedNative": [
-        "password"
+        "password",
+        "sttApiKey"
     ],
     "protectedNative": [
-        "password"
+        "password",
+        "sttApiKey"
     ],
     "native": {
         "registrar": "192.168.178.1",
@@ -119,7 +121,19 @@
         "allowList": "",
         "ringSec": 30,
         "maxCallSec": 120,
-        "callsPerHour": 20
+        "callsPerHour": 20,
+        "incomingRules": [],
+        "incomingDefault": "ignore",
+        "agentInstance": "pi-agent.0",
+        "agentInstructions": "",
+        "sttInstance": "voice.0",
+        "sttUrl": "",
+        "sttApiKey": "",
+        "sttModel": "",
+        "endSilenceMs": 700,
+        "idleHangupSec": 20,
+        "maxTalkSec": 900,
+        "ttsVoices": []
     },
     "objects": [],
     "instanceObjects": [
@@ -462,6 +476,56 @@
                     "pl": "Odebrane cyfry",
                     "uk": "Отримані цифри",
                     "zh-cn": "收到的数字"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.heard",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Heard from the caller",
+                    "de": "Vom Anrufer gehört",
+                    "ru": "Услышано от собеседника",
+                    "pt": "Ouvido do interlocutor",
+                    "nl": "Gehoord van de beller",
+                    "fr": "Entendu de l'appelant",
+                    "it": "Sentito dall'interlocutore",
+                    "es": "Oído del interlocutor",
+                    "pl": "Usłyszane od rozmówcy",
+                    "uk": "Почуто від співрозмовника",
+                    "zh-cn": "听到的来电者话语"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "call.answer",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Answer of the agent",
+                    "de": "Antwort des Agenten",
+                    "ru": "Ответ агента",
+                    "pt": "Resposta do agente",
+                    "nl": "Antwoord van de agent",
+                    "fr": "Réponse de l'agent",
+                    "it": "Risposta dell'agente",
+                    "es": "Respuesta del agente",
+                    "pl": "Odpowiedź agenta",
+                    "uk": "Відповідь агента",
+                    "zh-cn": "智能体的回答"
                 },
                 "type": "string",
                 "role": "text",

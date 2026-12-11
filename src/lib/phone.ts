@@ -1,7 +1,8 @@
 /*
- * The phone: the SIP registration, one call at a time, and the two things a call is for in stage 1 — say a message
- * (call) and say a message and wait for a digit (ask, with escalation over several numbers). It knows nothing about
- * ioBroker states; main.ts mirrors its events into them.
+ * The phone: the SIP registration, one call at a time, and what a call is for — say a message (call), say a message
+ * and wait for a digit or a spoken answer (ask, with escalation over several numbers), and take an incoming call by
+ * the rules of the settings: talk with the AI agent, or leave it to the other phones. It knows nothing about ioBroker
+ * states; main.ts mirrors its events into them.
  */
 
 import { EventEmitter } from 'node:events';
@@ -9,9 +10,10 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SipUA, type Reply, type StatusEvent } from './sip/ua';
 import { Call, type CallResult, type DtmfMode } from './call';
-import { checkNumber, cleanNumber, RateLimit } from './policy';
+import { checkNumber, cleanNumber, patternToRegExp, RateLimit } from './policy';
+import { isNo, isYes, listen, words, type Transcriber } from './speech';
 import { concat, silence, tone } from './audio/pcm';
-import type { SipMessage } from './sip/message';
+import * as sip from './sip/message';
 import type { CodecName } from './sip/sdp';
 import type { Failure, Logger, Timers } from './types';
 
@@ -36,8 +38,69 @@ export interface PhoneConfig {
     ringSec: number;
     /** Longest call in seconds, 0 = no limit */
     maxCallSec: number;
+    /** Longest conversation of an incoming call in seconds, 0 = no limit */
+    maxTalkSec?: number;
     /** 0 = no limit */
     callsPerHour: number;
+    /** What to do with incoming calls, first matching rule wins */
+    incomingRules: IncomingRule[];
+    /** For a number without a rule: ignore (480, the other phones keep ringing) or reject (603) */
+    incomingDefault: 'ignore' | 'reject';
+}
+
+/** One row of the table "Incoming calls" */
+export interface IncomingRule {
+    /** Pattern of the caller number (* any digits, ? one digit); "*" alone = every caller, also without number */
+    number: string;
+    action: 'agent' | 'ignore' | 'reject';
+    /** Language of the conversation (de, en, ru …); '' = the language of the system */
+    language?: string;
+    /** Own greeting; '' = the built-in one */
+    greeting?: string;
+}
+
+/**
+ * The first rule for a caller number; null when none matches.
+ */
+export function matchRule(number: string, rules: IncomingRule[]): IncomingRule | null {
+    for (const rule of rules) {
+        const pattern = String(rule.number || '').trim();
+        if (pattern === '*') {
+            return rule;
+        }
+        if (number && patternToRegExp(pattern)?.test(number)) {
+            return rule;
+        }
+    }
+    return null;
+}
+
+/**
+ * The accepted digit a spoken answer stands for: the label of a digit in the words ("1": "yes" and the caller
+ * says "yes, please"), or yes/no for labels that mean yes or no. Without answers a yes confirms: "yes".
+ *
+ * @returns '' when the text matches nothing
+ */
+export function matchSpoken(text: string, answers: Record<string, string> | null): string {
+    const said = words(text);
+    if (!said.length) {
+        return '';
+    }
+    if (!answers) {
+        return isYes(text) ? 'yes' : '';
+    }
+    for (const [digit, label] of Object.entries(answers)) {
+        const want = words(label);
+        if (want.length && want.every(w => said.includes(w))) {
+            return digit;
+        }
+    }
+    for (const [digit, label] of Object.entries(answers)) {
+        if ((isYes(label) && isYes(text)) || (isNo(label) && isNo(text))) {
+            return digit;
+        }
+    }
+    return '';
 }
 
 /** What is said: a text for the TTS or an audio file */
@@ -45,6 +108,8 @@ export interface AudioRequest {
     text?: string;
     file?: string;
     voice?: string;
+    /** Language of the text: picks the voice of the table "Voices per language" */
+    language?: string;
 }
 
 export interface AudioSource {
@@ -64,6 +129,10 @@ export interface AskRequest extends AudioRequest {
     timeoutSec?: number;
     ringSec?: number;
     confirmText?: string;
+    /** Also accept a spoken answer (needs the speech recognition of the settings) */
+    speech?: boolean;
+    /** Language of the spoken answer */
+    language?: string;
 }
 
 export interface CallAnswer {
@@ -84,6 +153,8 @@ export interface Attempt {
 export interface AskAnswer {
     answer: string;
     label?: string;
+    /** The spoken answer as recognized */
+    text?: string;
     number: string;
     call: string;
     attempts: Attempt[];
@@ -134,12 +205,26 @@ export class Phone extends EventEmitter {
     private readonly log: Logger;
     private readonly audio: AudioSource;
     private readonly limit: RateLimit;
+    private readonly talk: ((call: Call, rule: IncomingRule) => Promise<void>) | null;
+    private readonly stt: Transcriber | null;
     current: Call | null = null;
     history: HistoryEntry[] = [];
     readonly ua: SipUA;
 
-    constructor(opts: { config: PhoneConfig; timers: Timers; log: Logger; audio: AudioSource; version?: string }) {
+    constructor(opts: {
+        config: PhoneConfig;
+        timers: Timers;
+        log: Logger;
+        audio: AudioSource;
+        version?: string;
+        /** Conversation in an incoming call (rule action "agent") */
+        talk?: (call: Call, rule: IncomingRule) => Promise<void>;
+        /** Speech recognition for spoken answers of ask */
+        stt?: Transcriber;
+    }) {
         super();
+        this.talk = opts.talk || null;
+        this.stt = opts.stt || null;
         this.config = opts.config;
         this.timers = opts.timers;
         this.log = opts.log;
@@ -160,7 +245,12 @@ export class Phone extends EventEmitter {
             log: opts.log,
         });
         this.ua.on('status', (s: StatusEvent) => this.emit('status', s));
-        this.ua.on('request', (req: SipMessage, reply: Reply) => this.onRequest(req, reply));
+        this.ua.on('request', (req: sip.SipMessage, reply: Reply) => this.onRequest(req, reply));
+        this.ua.on('ack', (req: sip.SipMessage) => {
+            if (this.current && sip.first(req, 'call-id') === this.current.callId) {
+                this.current.onAck();
+            }
+        });
     }
 
     /** Opens the SIP socket and registers. */
@@ -178,23 +268,18 @@ export class Phone extends EventEmitter {
     }
 
     /**
-     * Routes a request of the registrar: to the call it belongs to, otherwise an incoming call, which comes in
-     * stage 2 — until then it is refused so the other phones keep ringing.
+     * Routes a request of the registrar: to the call it belongs to, otherwise a new incoming call.
      *
      * @returns true when answered
      */
-    private onRequest(req: SipMessage, reply: Reply): boolean {
+    private onRequest(req: sip.SipMessage, reply: Reply): boolean {
         const callId = req.headers['call-id']?.[0];
         if (this.current && callId === this.current.callId) {
             this.current.onRequest(req, reply);
             return true;
         }
         if (req.method === 'INVITE') {
-            const from = req.headers.from?.[0] || '';
-            this.log.info(
-                `Incoming call from ${from.replace(/;tag=.*$/, '')} not taken: incoming calls are not supported yet`,
-            );
-            reply(480, 'Temporarily Unavailable');
+            this.incoming(req, reply);
             return true;
         }
         if (req.method === 'NOTIFY') {
@@ -202,6 +287,54 @@ export class Phone extends EventEmitter {
             return true;
         }
         return false;
+    }
+
+    /**
+     * A new incoming call: busy during a call, otherwise the rule of the caller number decides.
+     */
+    private incoming(req: sip.SipMessage, reply: Reply): void {
+        const from = sip.first(req, 'from');
+        const number = cleanNumber(sip.userOf(sip.uriOf(from)));
+        const name = sip.displayName(from);
+        const who = `${name ? `"${name}" ` : ''}${number || 'without number'}`;
+        if (this.current || this.ua.closing) {
+            this.log.info(`Incoming call from ${who}: busy`);
+            reply(486, 'Busy Here');
+            this.record({ direction: 'in', number, name, result: 'busy' });
+            return;
+        }
+        const rule = matchRule(number, this.config.incomingRules || []);
+        let action = rule?.action || this.config.incomingDefault || 'ignore';
+        if (action === 'agent' && !this.talk) {
+            action = 'ignore';
+        }
+        if (action !== 'agent') {
+            this.log.info(
+                `Incoming call from ${who}: ${action === 'reject' ? 'rejected' : 'left to the other phones'} ` +
+                    `(${rule ? `rule ${rule.number}` : 'no rule for this number'})`,
+            );
+            if (action === 'reject') {
+                reply(603, 'Decline');
+            } else {
+                reply(480, 'Temporarily Unavailable');
+            }
+            this.record({ direction: 'in', number, name, result: 'rejected' });
+            return;
+        }
+        const call = Call.incoming(this.callOptions(number), req, reply);
+        this.track(call);
+        this.log.info(`Incoming call from ${who}: taken for the agent (rule ${rule?.number})`);
+        void (async () => {
+            await this.delay(500); // one ring, so the caller hears that the call went through
+            if (await call.answer()) {
+                await this.talk?.(call, rule as IncomingRule);
+            }
+            if (call.state === 'connected') {
+                await call.hangup();
+            }
+            await call.ended;
+            this.done(call);
+        })().catch((e: Error) => this.log.warn(`Incoming call from ${who}: ${e.message}`));
     }
 
     get registered(): boolean {
@@ -297,7 +430,7 @@ export class Phone extends EventEmitter {
         try {
             audio = await this.audio.load(m);
             if (m.confirmText) {
-                confirm = await this.audio.load({ text: m.confirmText, voice: m.voice });
+                confirm = await this.audio.load({ text: m.confirmText, voice: m.voice, language: m.language });
             }
         } catch (e) {
             return { error: (e as Error).message, reason: 'BAD_REQUEST' };
@@ -319,8 +452,11 @@ export class Phone extends EventEmitter {
             }
             const call = await this.dial(number, m.ringSec);
             let answer = '';
+            let text: string | undefined;
             if (call.state === 'connected') {
-                answer = await this.waitForDigit(call, audio, answers, repeat, timeoutSec);
+                const got = await this.waitForAnswer(call, audio, answers, repeat, timeoutSec, m);
+                answer = got.answer;
+                text = got.text;
                 if (answer && call.state === 'connected') {
                     call.confirm();
                     try {
@@ -332,14 +468,83 @@ export class Phone extends EventEmitter {
                 await call.hangup();
             }
             await call.ended;
-            const label = answers?.[answer];
+            const label = answers?.[answer] ?? (answer === 'yes' ? 'yes' : undefined);
             const done = this.done(call, answer ? { answer, label } : {});
             attempts.push({ number, result: done.result, seconds: done.seconds });
             if (answer) {
-                return { answer, label, number, call: call.id, attempts };
+                return { answer, label, ...(text ? { text } : {}), number, call: call.id, attempts };
             }
         }
         return { error: 'Nobody confirmed', reason: 'NO_ANSWER', attempts };
+    }
+
+    /**
+     * Plays the message and waits for a digit, or — with speech — also for a spoken answer in the pauses.
+     */
+    private async waitForAnswer(
+        call: Call,
+        audio: Int16Array,
+        answers: Record<string, string> | null,
+        repeat: number,
+        timeoutSec: number,
+        m: AskRequest,
+    ): Promise<{ answer: string; text?: string }> {
+        const stt = this.stt;
+        if (!m.speech || !stt) {
+            return { answer: await this.waitForDigit(call, audio, answers, repeat, timeoutSec) };
+        }
+        // half duplex: speak, then listen in the pause; a digit counts at any time
+        const end = Date.now() + timeoutSec * 1000;
+        await this.delay(600);
+        for (let i = 0; call.state === 'connected' && Date.now() < end; i++) {
+            if (i < repeat) {
+                let digit = '';
+                const onDigit = (d: string): void => {
+                    if (!answers || answers[d] !== undefined) {
+                        digit = d;
+                        call.rtp?.stopPlaying();
+                    }
+                };
+                call.on('dtmf', onDigit);
+                try {
+                    await call.rtp?.play(concat(audio, silence(300)));
+                } catch {
+                    return { answer: '' };
+                } finally {
+                    call.removeListener('dtmf', onDigit);
+                }
+                if (digit) {
+                    return { answer: digit };
+                }
+            }
+            const heard = await listen(call, {
+                timers: this.timers,
+                waitMs: i < repeat - 1 ? 3000 : end - Date.now(),
+                ignoreMs: 150,
+            });
+            if (heard.kind === 'ended') {
+                return { answer: '' };
+            }
+            if (heard.kind === 'digit') {
+                if (!answers || answers[heard.digit] !== undefined) {
+                    return { answer: heard.digit };
+                }
+                continue;
+            }
+            if (heard.kind === 'phrase') {
+                try {
+                    const text = await stt.transcribe(heard.pcm, m.language);
+                    const answer = matchSpoken(text, answers);
+                    this.log.debug(`ask: heard "${text}"${answer ? ` = ${answer}` : ''}`);
+                    if (answer) {
+                        return { answer, text };
+                    }
+                } catch (e) {
+                    this.log.warn(`ask: ${(e as Error).message}`);
+                }
+            }
+        }
+        return { answer: '' };
     }
 
     /**
@@ -397,7 +602,15 @@ export class Phone extends EventEmitter {
      * Dials one clean number and keeps the call as the current one until it ends.
      */
     private async dial(number: string, ringSec?: number): Promise<Call> {
-        const call = new Call({
+        const call = new Call(this.callOptions(number));
+        this.track(call);
+        this.log.info(`Calling ${number}`);
+        await call.dial(clamp(ringSec, 5, 300, this.config.ringSec));
+        return call;
+    }
+
+    private callOptions(number: string): ConstructorParameters<typeof Call>[0] {
+        return {
             ua: this.ua,
             number,
             codecs: this.config.codecs,
@@ -406,15 +619,24 @@ export class Phone extends EventEmitter {
             rtpPortMax: this.config.rtpPortMax,
             timers: this.timers,
             log: this.log,
-        });
+        };
+    }
+
+    /**
+     * Keeps the call as the current one until it ends, with the longest call time and the events for main.
+     */
+    private track(call: Call): void {
+        const number = call.number;
         this.current = call;
         let maxTimer: unknown = null;
+        // outgoing calls say a message, incoming ones are conversations: each has its own limit
+        const maxSec = call.direction === 'in' ? (this.config.maxTalkSec ?? 900) : this.config.maxCallSec;
         call.on('state', (state: string) => {
-            if (state === 'connected' && this.config.maxCallSec > 0) {
+            if (state === 'connected' && maxSec > 0) {
                 maxTimer = this.timers.setTimeout(() => {
-                    this.log.info(`Call to ${number} reached the longest call time, hanging up`);
+                    this.log.info(`Call with ${number || 'unknown'} reached the longest call time, hanging up`);
                     void call.hangup();
-                }, this.config.maxCallSec * 1000);
+                }, maxSec * 1000);
             }
             if (state === 'ended') {
                 this.timers.clearTimeout(maxTimer);
@@ -425,16 +647,14 @@ export class Phone extends EventEmitter {
             this.emit('call', call);
         });
         call.on('dtmf', () => this.emit('call', call));
-        this.log.info(`Calling ${number}`);
-        await call.dial(clamp(ringSec, 5, 300, this.config.ringSec));
-        return call;
+        this.emit('call', call);
     }
 
     /**
      * Records the ended call and builds the answer of call.
      */
     private done(call: Call, extra: { answer?: string; label?: string } = {}): CallAnswer {
-        this.history.unshift({
+        this.record({
             id: call.id,
             time: call.startedAt,
             direction: call.direction,
@@ -444,12 +664,18 @@ export class Phone extends EventEmitter {
             seconds: call.seconds,
             ...extra,
         });
-        this.history.length = Math.min(this.history.length, 20);
         this.log.info(
-            `Call to ${call.number}: ${call.result}${call.reason ? ` (${call.reason})` : ''}, ${call.seconds} s`,
+            `Call ${call.direction === 'in' ? 'from' : 'to'} ${call.number || 'unknown'}: ${call.result}` +
+                `${call.reason ? ` (${call.reason})` : ''}, ${call.seconds} s`,
         );
-        this.emit('history', this.history);
         return { ok: true, call: call.id, number: call.number, result: call.result, seconds: call.seconds };
+    }
+
+    /** Adds a call to the history (newest first, 20 entries). */
+    private record(e: Partial<HistoryEntry> & Pick<HistoryEntry, 'direction' | 'number' | 'result'>): void {
+        this.history.unshift({ id: sip.randomId(6), time: Date.now(), name: '', seconds: 0, ...e });
+        this.history.length = Math.min(this.history.length, 20);
+        this.emit('history', this.history);
     }
 
     /**

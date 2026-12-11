@@ -1,20 +1,22 @@
 /*
- * One outgoing call: INVITE with an SDP offer, ringing, CANCEL when nobody answers, ACK, the RTP stream, DTMF in
- * both directions (SIP INFO application/dtmf-relay — the only way the FRITZ!Box 6590 sends digits — and RFC 4733),
+ * One call, outgoing or incoming. Outgoing: INVITE with an SDP offer, ringing, CANCEL when nobody answers, ACK.
+ * Incoming: 180 Ringing, 200 OK with the SDP answer (sent again until the ACK comes), CANCEL of the caller.
+ * Both: the RTP stream, DTMF in both directions (SIP INFO application/dtmf-relay — the only way the FRITZ!Box 6590 sends digits — and RFC 4733),
  * re-INVITE/UPDATE of a session timer, and BYE from either side.
  */
 
 import { EventEmitter } from 'node:events';
 import * as sip from './sip/message';
-import { buildSdp, parseSdp, pickCodec, type CodecName } from './sip/sdp';
+import { buildSdp, parseSdp, pickCodec, type CodecName, type MediaInfo } from './sip/sdp';
 import { RtpSession } from './rtp';
-import type { Reply, SipUA } from './sip/ua';
+import { T1, TIMEOUT, type Reply, type SipUA } from './sip/ua';
 import type { Logger, Timers } from './types';
 
 const EVENT_PT = 101;
 
 export type CallState = 'dialing' | 'ringing' | 'connected' | 'ended';
-export type CallResult = 'answered' | 'confirmed' | 'busy' | 'no-answer' | 'rejected' | 'cancelled' | 'failed';
+export type CallResult =
+    'answered' | 'confirmed' | 'busy' | 'no-answer' | 'rejected' | 'cancelled' | 'missed' | 'failed';
 export type DtmfMode = 'info' | 'rfc2833';
 
 export interface CallOptions {
@@ -44,14 +46,22 @@ export function resultOf(status: number): CallResult {
     return 'failed';
 }
 
-/** One outgoing call and its dialog. */
+/** One call and its dialog. */
 export class Call extends EventEmitter {
     private readonly ua: SipUA;
     readonly id = sip.randomId(6);
-    readonly callId = `${sip.randomId(12)}@iobroker`;
+    callId = `${sip.randomId(12)}@iobroker`;
     readonly number: string;
     name = '';
-    readonly direction = 'out';
+    direction: 'out' | 'in' = 'out';
+    /** Our side and theirs in From/To, without tags (incoming: taken from the INVITE) */
+    private localParty = '';
+    private remoteParty = '';
+    /** Incoming: the INVITE, its reply function and the 200 OK that is sent again until the ACK comes */
+    private invite: { req: sip.SipMessage; reply: Reply; offer: MediaInfo | null } | null = null;
+    private okText = '';
+    private okTimer: unknown = null;
+    private okSince = 0;
     state: CallState = 'dialing';
     result: CallResult | '' = '';
     /** Text for the log: why the call ended */
@@ -94,13 +104,122 @@ export class Call extends EventEmitter {
     }
 
     private fromValue(): string {
-        return `${this.ua.fromValue()};tag=${this.localTag}`;
+        return `${this.localParty || this.ua.fromValue()};tag=${this.localTag}`;
     }
 
     /** Their To value (with tag inside the dialog) */
     private toValue(): string {
-        const to = `<${this.inviteUri}>`;
+        const to = this.remoteParty || `<${this.inviteUri}>`;
         return this.remoteTag ? `${to};tag=${this.remoteTag}` : to;
+    }
+
+    /**
+     * An incoming call from an INVITE of the registrar; it rings (180) until answer() or reject().
+     */
+    static incoming(opts: CallOptions, req: sip.SipMessage, reply: Reply): Call {
+        const call = new Call(opts);
+        const from = sip.first(req, 'from');
+        call.direction = 'in';
+        call.callId = sip.first(req, 'call-id');
+        call.name = sip.displayName(from);
+        call.remoteTag = sip.param(from, 'tag') || '';
+        call.remoteParty = withoutTag(from);
+        call.localParty = withoutTag(sip.first(req, 'to'));
+        call.remoteTarget = sip.uriOf(sip.first(req, 'contact')) || sip.uriOf(from) || '';
+        call.invite = { req, reply, offer: parseSdp(req.body) };
+        call.state = 'ringing';
+        reply(180, 'Ringing', { toTag: call.localTag, headers: [['Contact', call.ua.contactValue()]] });
+        return call;
+    }
+
+    /**
+     * Takes an incoming call: opens the RTP port, answers with 200 OK and the SDP, and starts the stream.
+     *
+     * @returns true when connected
+     */
+    async answer(): Promise<boolean> {
+        const inv = this.invite;
+        if (!inv || this.state !== 'ringing') {
+            return false;
+        }
+        const codec = inv.offer ? pickCodec(inv.offer, this.opts.codecs) : null;
+        if (!inv.offer || !codec || !inv.offer.port) {
+            // no offer in the INVITE (late offer) or no common codec
+            this.reject(488, 'Not Acceptable Here', 'failed', 'no common codec');
+            return false;
+        }
+        const rtp = new RtpSession({
+            localIp: this.ua.localIp,
+            portMin: this.opts.rtpPortMin,
+            portMax: this.opts.rtpPortMax,
+            timers: this.opts.timers,
+            log: this.opts.log,
+        });
+        this.rtp = rtp;
+        try {
+            await rtp.open();
+        } catch (e) {
+            this.reject(500, 'Server Internal Error', 'failed', (e as Error).message);
+            return false;
+        }
+        if (this.state !== 'ringing') {
+            return false; // the caller hung up meanwhile
+        }
+        rtp.on('dtmf', (d: string) => this.onDigit(d));
+        const o = {
+            toTag: this.localTag,
+            headers: [
+                ['Contact', this.ua.contactValue()],
+                ['Allow', 'INVITE, ACK, CANCEL, BYE, OPTIONS, INFO, UPDATE'],
+            ] as sip.HeaderList,
+            body: this.localSdp(),
+        };
+        inv.reply(200, 'OK', o);
+        this.okText = this.ua.buildResponse(inv.req, 200, 'OK', o);
+        this.okSince = Date.now();
+        this.resendOk(T1);
+        rtp.start(inv.offer.address, inv.offer.port, codec, inv.offer.telephoneEvent);
+        this.codec = codec.name;
+        this.connectedAt = Date.now();
+        this.setState('connected');
+        return true;
+    }
+
+    /** The 200 OK again (T1, 2 T1 … at most 4 s) until the ACK comes; no ACK in 32 s ends the call. */
+    private resendOk(ms: number): void {
+        this.okTimer = this.opts.timers.setTimeout(() => {
+            this.okTimer = null;
+            if (!this.okText || this.state !== 'connected') {
+                return;
+            }
+            if (Date.now() - this.okSince >= TIMEOUT) {
+                this.okText = '';
+                void this.hangup('failed', 'no ACK for the 200 OK');
+                return;
+            }
+            this.ua.sendRaw(this.okText);
+            this.resendOk(Math.min(ms * 2, 8 * T1));
+        }, ms);
+    }
+
+    /** The ACK of our 200 OK */
+    onAck(): void {
+        this.okText = '';
+        this.opts.timers.clearTimeout(this.okTimer);
+        this.okTimer = null;
+    }
+
+    /**
+     * Refuses an incoming call that rings.
+     *
+     * @param status - 486 busy, 480 not now (the other phones keep ringing), 603 declined
+     */
+    reject(status: number, reason: string, result: CallResult = 'rejected', why = ''): void {
+        if (!this.invite || this.state !== 'ringing') {
+            return;
+        }
+        this.invite.reply(status, reason, { toTag: this.localTag });
+        this.finish(result, why || `${status} ${reason}`);
     }
 
     private localSdp(): string {
@@ -403,6 +522,11 @@ export class Call extends EventEmitter {
         }
         if (method === 'CANCEL') {
             reply(200, 'OK');
+            if (this.invite && this.state === 'ringing') {
+                // the caller gave up while it rang
+                this.invite.reply(487, 'Request Terminated', { toTag: this.localTag });
+                this.finish('missed', 'caller hung up');
+            }
             return;
         }
         reply(501, 'Not Implemented');
@@ -426,8 +550,14 @@ export class Call extends EventEmitter {
         this.reason = reason;
         this.endedAt = Date.now();
         this.rtp?.close();
+        this.onAck();
         this.ua.removeListener('invite-2xx-again', this.onRetransmitted2xx);
         this.setState('ended');
         this.emit('end', result);
     }
+}
+
+/** A From or To value without its tag */
+function withoutTag(value: string): string {
+    return value.replace(/;\s*tag=[^;>\s]*/i, '').trim();
 }

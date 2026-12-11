@@ -340,6 +340,229 @@
                     "xl": 12
                 }
             }
+        },
+        "_incoming": {
+            "type": "panel",
+            "label": "Incoming calls",
+            "items": {
+                "_fritzIncoming": {
+                    "type": "staticText",
+                    "text": "In the FRITZ!Box let this IP phone ring for the numbers it should answer (Telephony › Telephone Devices › this device › incoming calls).",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                },
+                "incomingRules": {
+                    "type": "table",
+                    "label": "Rules (the first matching row wins)",
+                    "help": "Caller number as in the allow list: * any digits, ? one digit, * alone = every caller. Internal FRITZ!Box phones call as **6…",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12,
+                    "items": [
+                        {
+                            "type": "text",
+                            "attr": "number",
+                            "title": "Caller number",
+                            "width": "20%",
+                            "filter": false,
+                            "sort": false,
+                            "default": ""
+                        },
+                        {
+                            "type": "select",
+                            "attr": "action",
+                            "title": "Action",
+                            "width": "20%",
+                            "default": "agent",
+                            "options": [
+                                {
+                                    "value": "agent",
+                                    "label": "Talk with the agent"
+                                },
+                                {
+                                    "value": "ignore",
+                                    "label": "Leave to the other phones"
+                                },
+                                {
+                                    "value": "reject",
+                                    "label": "Reject"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "text",
+                            "attr": "language",
+                            "title": "Language",
+                            "width": "10%",
+                            "default": ""
+                        },
+                        {
+                            "type": "text",
+                            "attr": "greeting",
+                            "title": "Greeting (empty = built in)",
+                            "width": "50%",
+                            "default": ""
+                        }
+                    ]
+                },
+                "incomingDefault": {
+                    "type": "select",
+                    "label": "Number without a rule",
+                    "newLine": true,
+                    "options": [
+                        {
+                            "value": "ignore",
+                            "label": "Leave to the other phones"
+                        },
+                        {
+                            "value": "reject",
+                            "label": "Reject"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                }
+            }
+        },
+        "_conversation": {
+            "type": "panel",
+            "label": "Conversation",
+            "items": {
+                "agentInstance": {
+                    "type": "instance",
+                    "adapter": "pi-agent",
+                    "label": "AI agent",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "agentInstructions": {
+                    "type": "text",
+                    "minRows": 2,
+                    "maxRows": 6,
+                    "label": "Instructions for the agent (empty = built in)",
+                    "help": "Given to the agent in every phone conversation, e.g. how to address the caller",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8
+                },
+                "sttInstance": {
+                    "type": "instance",
+                    "adapter": "voice",
+                    "label": "Speech recognition (STT)",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "sttUrl": {
+                    "type": "text",
+                    "label": "OpenAI compatible server (empty = the instance)",
+                    "help": "e.g. http://192.168.1.10:8000/v1",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "sttApiKey": {
+                    "type": "password",
+                    "label": "API key",
+                    "hidden": "!data.sttUrl",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "sttModel": {
+                    "type": "text",
+                    "label": "Model",
+                    "hidden": "!data.sttUrl",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 2,
+                    "xl": 2
+                },
+                "endSilenceMs": {
+                    "type": "number",
+                    "label": "Pause that ends a phrase (ms)",
+                    "min": 300,
+                    "max": 3000,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "idleHangupSec": {
+                    "type": "number",
+                    "label": "Hang up after silence (s)",
+                    "min": 5,
+                    "max": 300,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "maxTalkSec": {
+                    "type": "number",
+                    "label": "Longest conversation (s, 0 = no limit)",
+                    "min": 0,
+                    "max": 7200,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 3,
+                    "xl": 3
+                },
+                "ttsVoices": {
+                    "type": "table",
+                    "label": "Voices per language",
+                    "help": "The agent answers in the language of the caller; this voice speaks it. Without a row: the voice of the tab Audio.",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8,
+                    "items": [
+                        {
+                            "type": "text",
+                            "attr": "language",
+                            "title": "Language",
+                            "width": "25%",
+                            "default": ""
+                        },
+                        {
+                            "type": "text",
+                            "attr": "voice",
+                            "title": "Voice",
+                            "width": "75%",
+                            "default": ""
+                        }
+                    ]
+                }
+            }
         }
     }
 }

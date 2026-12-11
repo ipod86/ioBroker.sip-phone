@@ -1,11 +1,14 @@
 /*
  * ioBroker.sip-phone: a lightweight SIP phone without Asterisk or Docker. It registers as an IP phone at the
- * FRITZ!Box, calls numbers, speaks text (TTS of ioBroker.voice) or plays audio, and waits for a confirmation digit.
+ * FRITZ!Box, calls numbers, speaks text (TTS of ioBroker.voice) or plays audio, waits for a confirmation digit or
+ * word, and takes incoming calls for a conversation with the AI agent (pi-agent).
  */
 
 import * as utils from '@iobroker/adapter-core';
 import ffmpegStatic from 'ffmpeg-static';
-import { Phone, type AskRequest, type AudioRequest, type CallRequest } from './lib/phone';
+import { Phone, type AskRequest, type AudioRequest, type CallRequest, type IncomingRule } from './lib/phone';
+import { runDialog, type AgentAnswer } from './lib/dialog';
+import { httpTranscriber, voiceTranscriber, type Transcriber } from './lib/speech';
 import { helpAnswer } from './lib/help';
 import { loadFile, synthesize, type MediaHost } from './lib/media';
 import { cleanNumber } from './lib/policy';
@@ -36,6 +39,8 @@ class SipPhone extends utils.Adapter {
     private readonly ready = new Promise<void>(resolve => (this.readyDone = resolve));
     /** Speech already synthesized: an alarm says the same text again and again */
     private readonly tts = new TtsCache();
+    /** Language of the ioBroker system, for conversations without a language of their own */
+    private systemLanguage = 'en';
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({ ...options, name: 'sip-phone' });
@@ -73,6 +78,8 @@ class SipPhone extends utils.Adapter {
                 .map(s => s.trim().toUpperCase())
                 .filter((s): s is CodecName => s === 'PCMA' || s === 'PCMU');
             const rtpPortMin = int(c.rtpPortMin, 1024, 65534, 40000);
+            const sys = await this.getForeignObjectAsync('system.config');
+            this.systemLanguage = String(sys?.common?.language || 'en');
             const timers: Timers = {
                 setTimeout: (fn, ms) => this.setTimeout(fn, ms),
                 clearTimeout: t => t && this.clearTimeout(t as ioBroker.Timeout),
@@ -97,12 +104,17 @@ class SipPhone extends utils.Adapter {
                     allowList: String(c.allowList || ''),
                     ringSec: int(c.ringSec, 5, 300, 30),
                     maxCallSec: int(c.maxCallSec, 0, 3600, 120),
+                    maxTalkSec: int(c.maxTalkSec, 0, 7200, 900),
                     callsPerHour: int(c.callsPerHour, 0, 1000, 20),
+                    incomingRules: rulesOf(c.incomingRules),
+                    incomingDefault: c.incomingDefault === 'reject' ? 'reject' : 'ignore',
                 },
                 timers,
                 log: this.log,
                 audio: { load: m => this.loadAudio(m) },
                 version: this.version,
+                talk: (call, rule) => this.talk(call, rule, timers),
+                stt: this.transcriber(),
             });
             this.phone = phone;
             phone.on('status', (s: StatusEvent) => void this.background(this.onStatus(s)));
@@ -138,6 +150,96 @@ class SipPhone extends utils.Adapter {
         }
     }
 
+    /** Speech recognition: an OpenAI compatible server when its URL is set, else ioBroker.voice */
+    private transcriber(): Transcriber {
+        const url = String(this.config.sttUrl || '').trim();
+        if (url) {
+            return httpTranscriber(url, {
+                apiKey: String(this.config.sttApiKey || '').trim() || undefined,
+                model: String(this.config.sttModel || '').trim() || undefined,
+            });
+        }
+        return voiceTranscriber(
+            (instance, command, message, opts) =>
+                this.sendToAsync(instance, command, message as ioBroker.MessagePayload, opts),
+            String(this.config.sttInstance || 'voice.0'),
+        );
+    }
+
+    /**
+     * An incoming call taken for the agent: the conversation until one side hangs up.
+     */
+    private async talk(call: Call, rule: IncomingRule, timers: Timers): Promise<void> {
+        const language = (rule.language || this.systemLanguage || 'en').trim().toLowerCase();
+        const agent = String(this.config.agentInstance || 'pi-agent.0');
+        const who = call.name ? `${call.name} (${call.number || 'no number'})` : call.number || 'unknown';
+        const instructions = [
+            String(this.config.agentInstructions || '').trim() ||
+                'You are answering a phone call of a member of the household. The caller hears your answer as ' +
+                    'speech: answer in one to three short sentences, without Markdown, lists, emojis or links.',
+            `Caller: ${who}.`,
+        ].join(' ');
+        await this.setState('call.heard', '', true);
+        await this.setState('call.answer', '', true);
+        await runDialog(
+            call,
+            {
+                timers,
+                log: this.log,
+                speak: (text, lang) => this.loadAudio({ text, language: lang }),
+                stt: this.transcriber(),
+                ask: async (text, o) => {
+                    const res = (await this.sendToAsync(
+                        agent,
+                        'ask',
+                        {
+                            text,
+                            conversation: o.conversation,
+                            language: o.language,
+                            instructions,
+                            requestId: o.requestId,
+                        },
+                        { timeout: 120_000 },
+                    )) as (AgentAnswer & { error?: string }) | null | undefined;
+                    if (!res || res.error || typeof res.answer !== 'string') {
+                        throw new Error(res?.error || `no answer of ${agent} (is it running?)`);
+                    }
+                    return { answer: res.answer, language: res.language || undefined };
+                },
+                onTurn: t => {
+                    void this.background(this.setState('call.heard', t.heard, true));
+                    if (t.answer !== undefined) {
+                        void this.background(this.setState('call.answer', t.answer, true));
+                    }
+                },
+            },
+            {
+                language,
+                greeting: String(rule.greeting || '').trim(),
+                conversation: `phone:${call.number || 'anonymous'}`,
+                endSilenceMs: int(this.config.endSilenceMs, 300, 3000, 700),
+                idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
+            },
+        );
+    }
+
+    /** The voice for a language from the table "Voices per language" */
+    private voiceFor(language?: string): string {
+        const lang = String(language || '').toLowerCase();
+        const table = Array.isArray(this.config.ttsVoices)
+            ? (this.config.ttsVoices as Array<{ language?: string; voice?: string }>)
+            : [];
+        const row = lang
+            ? table.find(
+                  r =>
+                      String(r.language || '')
+                          .trim()
+                          .toLowerCase() === lang,
+              )
+            : undefined;
+        return String(row?.voice || '').trim();
+    }
+
     /**
      * Speech or a file, as 8 kHz samples.
      */
@@ -161,7 +263,7 @@ class SipPhone extends utils.Adapter {
         }
         const request = {
             instance: String(this.config.ttsInstance || 'voice.0'),
-            voice: m.voice || String(this.config.ttsVoice || '') || undefined,
+            voice: m.voice || this.voiceFor(m.language) || String(this.config.ttsVoice || '') || undefined,
             text: String(m.text || ''),
             gainDb,
         };
@@ -188,7 +290,7 @@ class SipPhone extends utils.Adapter {
         await this.setState('call.startedAt', call.startedAt, true);
         await this.setState('call.dtmf', call.dtmf, true);
         await this.setState('call.duration', call.seconds, true);
-        if (call.state === 'dialing') {
+        if (call.state === 'dialing' || (call.state === 'ringing' && call.direction === 'in')) {
             await this.setState('call.result', '', true);
         }
         if (call.state === 'connected' && !this.durationTimer) {
@@ -385,6 +487,24 @@ class SipPhone extends utils.Adapter {
         }
         callback();
     }
+}
+
+/**
+ * The rows of the table "Incoming calls" that make sense.
+ */
+function rulesOf(rows: unknown): IncomingRule[] {
+    if (!Array.isArray(rows)) {
+        return [];
+    }
+    const actions = ['agent', 'ignore', 'reject'];
+    return (rows as Array<Record<string, unknown>>)
+        .filter(r => r && typeof r.number === 'string' && r.number.trim() && actions.includes(String(r.action)))
+        .map(r => ({
+            number: String(r.number).trim(),
+            action: r.action as IncomingRule['action'],
+            language: typeof r.language === 'string' ? r.language.trim() : '',
+            greeting: typeof r.greeting === 'string' ? r.greeting.trim() : '',
+        }));
 }
 
 /**

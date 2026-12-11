@@ -21,58 +21,88 @@ authentication) and:
   or plays an audio file;
 - asks for a confirmation digit ("water in the cellar, press 1") and calls the next number of a list when nobody
   confirms — a voice alarm with escalation;
+- accepts a spoken answer as well ("ja" instead of pressing 1);
+- takes incoming calls by rules per caller number: the caller talks with the AI agent
+  [ioBroker.pi-agent](https://github.com/sadam6752-tech/ioBroker.pi-agent) ("Wie warm ist es im Wohnzimmer?"), or
+  the call is left to the other phones;
 - sends digits into a call (e.g. to open a door at an intercom);
 - describes itself to AI agents (`help`) and takes part in the shared `phone.*` commands of ioBroker.assistant.
-
-Incoming calls are planned for a later version; until then the adapter refuses them, so the other phones keep
-ringing.
 
 ## Setup in the FRITZ!Box
 
 1. **Telephony › Telephone Devices › Set Up New Device › Telephone › LAN/WLAN (IP phone)**.
 2. Give it a name (e.g. "ioBroker"), a user name and a password.
-3. Choose the outgoing number. Incoming numbers are not needed.
+3. Choose the outgoing number. For incoming calls choose the numbers it should ring for; an internal phone reaches
+   it at its internal number (shown in the list of telephone devices, e.g. `**621`).
 4. Recommended: set a **call barring** for paid and foreign numbers for this device.
 5. Keep "Allow login from the Internet" switched **off**.
 
 ## Settings
 
-| Tab | Setting | Meaning |
-| --- | --- | --- |
-| Connection | Registrar | Address of the FRITZ!Box (an IP address is safer than `fritz.box`) |
-| | User name, Password | The IP phone of the FRITZ!Box; the password is stored encrypted |
-| | Own SIP port | UDP port of the adapter, default 5062 (5060 is often taken) |
-| | RTP ports | UDP ports for the voice, one even port per call (default 40000–40019) |
-| | Behind a router (NAT) | Automatic: the adapter registers with the address the FRITZ!Box sees. Needed when another router sits between ioBroker and the FRITZ!Box; no port forwarding is needed |
-| | Test connection | Shows the registration of the running instance |
-| Audio | Codecs | G.711 A-law (PCMA) and µ-law (PCMU) |
-| | Send digits as | SIP INFO (what the FRITZ!Box uses) or RFC 2833 events; received digits are understood both ways |
-| | Speech output | The ioBroker.voice instance and its voice |
-| | Path of ffmpeg | Only for MP3, OGG and similar files; empty = the ffmpeg that comes with the adapter ([ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)); speech and WAV need no ffmpeg |
-| | Test call | Calls a number and speaks a text |
-| Outgoing calls | Allowed numbers | One pattern per line, `*` = any digits (`**6*`, `0171*`). Empty = only internal numbers `**…` |
-| | Ring time, Longest call, Calls per hour | Limits |
+| Tab            | Setting                                                               | Meaning                                                                                                                                                                                                                                                                                 |
+| -------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connection     | Registrar                                                             | Address of the FRITZ!Box (an IP address is safer than `fritz.box`)                                                                                                                                                                                                                      |
+|                | User name, Password                                                   | The IP phone of the FRITZ!Box; the password is stored encrypted                                                                                                                                                                                                                         |
+|                | Own SIP port                                                          | UDP port of the adapter, default 5062 (5060 is often taken)                                                                                                                                                                                                                             |
+|                | RTP ports                                                             | UDP ports for the voice, one even port per call (default 40000–40019)                                                                                                                                                                                                                   |
+|                | Behind a router (NAT)                                                 | Automatic: the adapter registers with the address the FRITZ!Box sees. Needed when another router sits between ioBroker and the FRITZ!Box; no port forwarding is needed                                                                                                                  |
+|                | Test connection                                                       | Shows the registration of the running instance                                                                                                                                                                                                                                          |
+| Audio          | Codecs                                                                | G.711 A-law (PCMA) and µ-law (PCMU)                                                                                                                                                                                                                                                     |
+|                | Send digits as                                                        | SIP INFO (what the FRITZ!Box uses) or RFC 2833 events; received digits are understood both ways                                                                                                                                                                                         |
+|                | Speech output                                                         | The ioBroker.voice instance and its voice                                                                                                                                                                                                                                               |
+|                | Path of ffmpeg                                                        | Only for MP3, OGG and similar files; empty = the ffmpeg that comes with the adapter ([ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)); speech and WAV need no ffmpeg                                                                                                       |
+|                | Test call                                                             | Calls a number and speaks a text                                                                                                                                                                                                                                                        |
+| Outgoing calls | Allowed numbers                                                       | One pattern per line, `*` = any digits (`**6*`, `0171*`). Empty = only internal numbers `**…`                                                                                                                                                                                           |
+|                | Ring time, Longest call, Calls per hour                               | Limits                                                                                                                                                                                                                                                                                  |
+| Incoming calls | Rules                                                                 | Per caller number (pattern as in the allow list, `*` alone = every caller): **talk with the agent**, **leave to the other phones** (the adapter answers "not now", the other phones keep ringing) or **reject**; language and greeting of the conversation. The first matching row wins |
+|                | Number without a rule                                                 | Leave to the other phones (default) or reject                                                                                                                                                                                                                                           |
+| Conversation   | AI agent                                                              | The pi-agent instance; each caller number has its own conversation (`phone:<number>`)                                                                                                                                                                                                   |
+|                | Instructions for the agent                                            | Added to every phone conversation; empty = answer in short spoken sentences                                                                                                                                                                                                             |
+|                | Speech recognition                                                    | The ioBroker.voice instance, or an OpenAI compatible server (`/v1/audio/transcriptions`, e.g. speaches) with API key and model                                                                                                                                                          |
+|                | Pause that ends a phrase, Hang up after silence, Longest conversation | 700 ms, 20 s and 900 s by default (the longest call of the tab Outgoing calls applies only to calls the adapter makes)                                                                                                                                                                  |
+|                | Voices per language                                                   | The voice for each language of the answers (the agent answers in the language of the caller)                                                                                                                                                                                            |
 
 **Emergency numbers (110, 112, 911 …) are never called**, whatever the allow list says.
 
 ## Commands (`sendTo`)
 
-| Command | Message | Answer |
-| --- | --- | --- |
-| `call` | `{to, text?, file?, voice?, repeat?, ringSec?, wait?}` | `{ok, call, number, result, seconds}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
-| `ask` | `{to, text, answers?, repeat?, timeoutSec?, confirmText?}`; `to` may be a list | `{answer, label, number, call, attempts}` or `{error, reason: 'NO_ANSWER', attempts}` |
-| `say` | `{text \| file, call?}` | `{ok}` when spoken |
-| `sendDtmf` | `{digits, call?}` | `{ok}` |
-| `hangup` | `{call?}` | `{ok}` |
-| `getCalls` | `{}` | `{calls: [...]}` |
-| `getStatus` | `{}` | `{registered, status, …}` |
-| `help` | `{}` | `{help, commands}` |
+| Command     | Message                                                                                            | Answer                                                                                            |
+| ----------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `call`      | `{to, text?, file?, voice?, repeat?, ringSec?, wait?}`                                             | `{ok, call, number, result, seconds}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
+| `ask`       | `{to, text, answers?, repeat?, timeoutSec?, confirmText?, speech?, language?}`; `to` may be a list | `{answer, label, text?, number, call, attempts}` or `{error, reason: 'NO_ANSWER', attempts}`      |
+| `say`       | `{text \| file, call?}`                                                                            | `{ok}` when spoken                                                                                |
+| `sendDtmf`  | `{digits, call?}`                                                                                  | `{ok}`                                                                                            |
+| `hangup`    | `{call?}`                                                                                          | `{ok}`                                                                                            |
+| `getCalls`  | `{}`                                                                                               | `{calls: [...]}`                                                                                  |
+| `getStatus` | `{}`                                                                                               | `{registered, status, …}`                                                                         |
+| `help`      | `{}`                                                                                               | `{help, commands}`                                                                                |
 
-`result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `failed`. Errors are
+`result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `missed` (an incoming
+caller hung up before), `failed`. Errors are
 `{error, reason}` with `NOT_CONNECTED`, `NOT_ALLOWED`, `BAD_REQUEST`, `BUSY`, `NOT_FOUND`, `NO_ANSWER`. A
 voicemail that takes the call counts as `answered` — use `ask` when a person must confirm.
 
 `file` is an http(s) URL, `iobfile://<instance>/<path>`, a data URL or base64. Paths on the host are not accepted.
+
+With `speech: true`, `ask` also listens in the pauses of the message and accepts a spoken answer in `language`: the
+words of a label (`answers: {1: 'ja', 2: 'nein'}` and the person says "ja, bitte" → `answer: '1'`), or yes/no for
+labels that mean yes or no in another language. Without `answers` a spoken yes confirms with `answer: 'yes'`. `text`
+is what the speech recognition heard.
+
+## Conversation with the AI agent
+
+A caller of an agent rule hears a greeting and talks: the adapter waits for a pause, turns the phrase into text,
+asks pi-agent (`sendTo('pi-agent.0', 'ask', {text, conversation: 'phone:<number>', language, instructions})`) and
+speaks the answer. While the agent works, a soft double tone every 2 seconds tells the caller the line is still
+there. The phone does not listen while it speaks, so its own voice is never taken for the caller — wait until the
+answer has been spoken.
+
+- "Tschüss", "auf Wiederhören", "bye", "пока" … or 20 seconds of silence end the call.
+- When the agent asks for a confirmation (pi-agent: "Confirmation by text in sendTo conversations"), say "ja"/"nein"
+  or press 1 (yes) or 2 (no).
+- What the agent may do follows the write permissions of pi-agent for this adapter's conversations — keep them as
+  strict as for a messenger, the caller is identified only by the number the FRITZ!Box shows.
+- A second call during a conversation gets "busy".
 
 ### Example: water alarm with confirmation
 
@@ -104,18 +134,20 @@ sendTo('sip-phone.0', 'call', { to: '**9', text: 'Das Essen ist fertig!' }); // 
 
 ## States
 
-| State | Meaning |
-| --- | --- |
-| `info.connection` | `true` while registered |
-| `info.status`, `info.lastError` | Registration status and last error |
-| `call.state` | `idle`, `dialing`, `ringing`, `connected`, `ended` |
-| `call.number`, `call.name`, `call.id`, `call.startedAt`, `call.duration`, `call.result` | The current or last call |
-| `call.dtmf` | Digits received in the current call |
-| `call.dial` (writable) | Write a number to call it; a text written to `call.say` shortly before is spoken |
-| `call.say`, `call.play` (writable) | Text or audio URL: spoken into the running call, or remembered for the next `call.dial` |
-| `call.sendDtmf` (writable) | Digits to send |
-| `call.hangup` (writable) | Ends the call |
-| `history.lastCalls` | The last 20 calls as JSON |
+| State                                                                                   | Meaning                                                                                 |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `info.connection`                                                                       | `true` while registered                                                                 |
+| `info.status`, `info.lastError`                                                         | Registration status and last error                                                      |
+| `call.state`                                                                            | `idle`, `dialing`, `ringing`, `connected`, `ended`                                      |
+| `call.direction`                                                                        | `out` or `in`                                                                           |
+| `call.number`, `call.name`, `call.id`, `call.startedAt`, `call.duration`, `call.result` | The current or last call                                                                |
+| `call.dtmf`                                                                             | Digits received in the current call                                                     |
+| `call.heard`, `call.answer`                                                             | In a conversation: the last words of the caller and the last answer of the agent        |
+| `call.dial` (writable)                                                                  | Write a number to call it; a text written to `call.say` shortly before is spoken        |
+| `call.say`, `call.play` (writable)                                                      | Text or audio URL: spoken into the running call, or remembered for the next `call.dial` |
+| `call.sendDtmf` (writable)                                                              | Digits to send                                                                          |
+| `call.hangup` (writable)                                                                | Ends the call                                                                           |
+| `history.lastCalls`                                                                     | The last 20 calls as JSON                                                               |
 
 ## Network
 
@@ -130,6 +162,12 @@ other than the registrar is ignored.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+
+### **WORK IN PROGRESS**
+
+- (@sadam6752-tech) Incoming calls by rules per caller number: a conversation with the AI agent (pi-agent) with speech recognition of ioBroker.voice or an OpenAI compatible server, or leave the call to the other phones / reject it
+- (@sadam6752-tech) `ask` accepts a spoken answer (`speech: true`)
+- (@sadam6752-tech) Speech of the same text is synthesized only once (cache)
 
 ### 0.0.1 (2026-12-11)
 

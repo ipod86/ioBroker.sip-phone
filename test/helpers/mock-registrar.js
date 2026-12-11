@@ -87,9 +87,48 @@ async function startRegistrar(opts) {
             d.rinfo,
         );
     };
+    // calls of the mock to the phone (incoming calls of the phone), by Call-ID
+    const outgoing = new Map();
+    const onResponse = res => {
+        const call = outgoing.get(sip.first(res, 'call-id'));
+        if (!call) {
+            return;
+        }
+        const { method } = sip.cseqOf(res);
+        call.statuses.push(`${res.status} ${method}`);
+        if (method === 'INVITE' && res.status >= 200) {
+            call.toTag = sip.param(sip.first(res, 'to'), 'tag');
+            call.to = sip.first(res, 'to');
+            if (res.status < 300) {
+                call.answerSdp = res.body;
+                call.contact = sip.uriOf(sip.first(res, 'contact'));
+                call.oks++;
+            }
+            if (call.ack) {
+                send(
+                    sip.build({
+                        method: 'ACK',
+                        uri: call.contact || call.uri,
+                        headers: [
+                            ['Via', `SIP/2.0/UDP 127.0.0.1:${port};branch=${res.status < 300 ? sip.newBranch() : call.branch}`],
+                            ['From', call.from],
+                            ['To', call.to],
+                            ['Call-ID', call.callId],
+                            ['CSeq', '1 ACK'],
+                        ],
+                    }),
+                    phone,
+                );
+            }
+        }
+    };
     sock.on('message', (buf, rinfo) => {
         const req = sip.parse(buf);
-        if (!req || req.status) {
+        if (!req) {
+            return;
+        }
+        if (req.status) {
+            onResponse(req);
             return;
         }
         phone = rinfo;
@@ -210,6 +249,76 @@ async function startRegistrar(opts) {
     return {
         port,
         state,
+        rtpPort: () => rtp.address().port,
+        /**
+         * Calls the phone, like the FRITZ!Box does for an incoming call.
+         *
+         * @param {{ from?: string, ack?: boolean }} [o] - Caller and whether 200 OK is acknowledged
+         */
+        callPhone: (o = {}) => {
+            const call = {
+                callId: `${sip.randomId(8)}@fritz.box`,
+                branch: sip.newBranch(),
+                from: `${o.from || '"Wohnen" <sip:**611@fritz.box>'};tag=${sip.randomId(4)}`,
+                uri: `sip:iobroker@${phone.address}:${phone.port}`,
+                statuses: [],
+                oks: 0,
+                ack: o.ack !== false,
+            };
+            outgoing.set(call.callId, call);
+            const offer = `v=0\r\no=fb 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio ${rtp.address().port} RTP/AVP 8 0 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:0 PCMU/8000\r\na=rtpmap:101 telephone-event/8000\r\n`;
+            send(
+                sip.build({
+                    method: 'INVITE',
+                    uri: call.uri,
+                    headers: [
+                        ['Via', `SIP/2.0/UDP 127.0.0.1:${port};branch=${call.branch}`],
+                        ['Max-Forwards', '70'],
+                        ['From', call.from],
+                        ['To', '<sip:iobroker@fritz.box>'],
+                        ['Call-ID', call.callId],
+                        ['CSeq', '1 INVITE'],
+                        ['Contact', `<sip:fb@127.0.0.1:${port}>`],
+                        ['Content-Type', 'application/sdp'],
+                    ],
+                    body: offer,
+                }),
+                phone,
+            );
+            return call;
+        },
+        /** The caller gives up while it rings */
+        cancelCall: call =>
+            send(
+                sip.build({
+                    method: 'CANCEL',
+                    uri: call.uri,
+                    headers: [
+                        ['Via', `SIP/2.0/UDP 127.0.0.1:${port};branch=${call.branch}`],
+                        ['From', call.from],
+                        ['To', '<sip:iobroker@fritz.box>'],
+                        ['Call-ID', call.callId],
+                        ['CSeq', '1 CANCEL'],
+                    ],
+                }),
+                phone,
+            ),
+        /** The caller hangs up */
+        byeCall: call =>
+            send(
+                sip.build({
+                    method: 'BYE',
+                    uri: call.contact,
+                    headers: [
+                        ['Via', `SIP/2.0/UDP 127.0.0.1:${port};branch=${sip.newBranch()}`],
+                        ['From', call.from],
+                        ['To', call.to],
+                        ['Call-ID', call.callId],
+                        ['CSeq', '2 BYE'],
+                    ],
+                }),
+                phone,
+            ),
         sendOptions: () =>
             phone &&
             send(
