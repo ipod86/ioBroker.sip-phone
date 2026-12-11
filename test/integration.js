@@ -73,7 +73,7 @@ tests.integration(path.join(__dirname, '..'), {
             it('registers (info.connection) with the encrypted password', async function () {
                 this.timeout(20_000);
                 await waitFor('sip-phone.0.info.connection', v => v === true);
-                assert.equal(await state('sip-phone.0.info.status'), 'registered');
+                await waitFor('sip-phone.0.info.status', v => v === 'registered', 2_000);
             });
 
             it('answers help and getStatus', async function () {

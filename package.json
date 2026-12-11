@@ -61,8 +61,7 @@
     "test:integration": "npm run build && mocha test/integration --exit",
     "test": "npm run test:js && npm run test:package",
     "translate": "translate-adapter",
-    "release": "release-script",
-    "prepublishOnly": "npm run build"
+    "release": "release-script"
   },
   "bugs": {
     "url": "https://github.com/sadam6752-tech/ioBroker.sip-phone/issues"

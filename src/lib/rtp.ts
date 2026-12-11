@@ -119,8 +119,8 @@ export class RtpSession extends EventEmitter {
             this.sendFrame();
             this.frames++;
         }
-        const wait = Math.max(1, this.started + this.frames * 20 - Date.now());
-        this.timer = this.opts.timers.setTimeout(() => this.tick(), wait);
+        const delayMs = Math.max(1, this.started + this.frames * 20 - Date.now());
+        this.timer = this.opts.timers.setTimeout(() => this.tick(), delayMs);
     }
 
     /** Sends one 20 ms packet: a DTMF event, the next piece of audio, or silence. */

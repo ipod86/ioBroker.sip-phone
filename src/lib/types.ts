@@ -3,10 +3,10 @@
  */
 
 export interface Timers {
-    setTimeout(fn: () => void, ms: number): unknown;
-    clearTimeout(timer: unknown): void;
-    setInterval(fn: () => void, ms: number): unknown;
-    clearInterval(timer: unknown): void;
+    setTimeout: (fn: () => void, ms: number) => unknown;
+    clearTimeout: (timer: unknown) => void;
+    setInterval: (fn: () => void, ms: number) => unknown;
+    clearInterval: (timer: unknown) => void;
 }
 
 export interface Logger {

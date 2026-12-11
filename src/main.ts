@@ -169,9 +169,10 @@ class SipPhone extends utils.Adapter {
     }
 
     private async onStatus(s: StatusEvent): Promise<void> {
-        await this.setState('info.connection', s.registered, true);
+        // status first: whoever sees info.connection change finds the matching status
         await this.setState('info.status', s.status, true);
         await this.setState('info.lastError', s.error || '', true);
+        await this.setState('info.connection', s.registered, true);
     }
 
     private async onCall(call: Call): Promise<void> {
