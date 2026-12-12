@@ -1,8 +1,21 @@
 {
     "common": {
         "name": "sip-phone",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "news": {
+            "0.1.1": {
+                "en": "Calls to talk with the AI agent (call with agent: true, optionally \"1 to talk, 2 to decline\" first); ask can hand the call over to the agent with a key; contacts: call people by name, greeted by name; the agent cannot switch off the PIN",
+                "de": "Anrufe zum Gespräch mit dem KI-Agenten (call mit agent: true, wahlweise zuerst „1 zum Sprechen, 2 zum Ablehnen“); ask kann den Anruf per Taste an den Agenten übergeben; Kontakte: Anruf per Name, Begrüßung mit Namen; der Agent kann die PIN nicht abschalten",
+                "ru": "Звонки для разговора с ИИ-агентом (call с agent: true, по желанию сначала «1 — разговор, 2 — отклонить»); ask может передать звонок агенту по клавише; контакты: звонок по имени, приветствие по имени; агент не может отключить ПИН",
+                "pt": "Chamadas para falar com o agente de IA (call com agent: true, opcionalmente primeiro \"1 para falar, 2 para recusar\"); ask pode passar a chamada ao agente com uma tecla; contactos: chamar pessoas pelo nome, saudadas pelo nome; o agente não pode desligar o PIN",
+                "nl": "Gesprekken met de AI-agent (call met agent: true, optioneel eerst \"1 om te praten, 2 om te weigeren\"); ask kan het gesprek met een toets aan de agent overdragen; contacten: personen op naam bellen, begroeting met naam; de agent kan de pincode niet uitschakelen",
+                "fr": "Appels pour parler avec l'agent IA (call avec agent: true, en option d'abord « 1 pour parler, 2 pour refuser ») ; ask peut transférer l'appel à l'agent par une touche ; contacts : appeler par le nom, salutation par le nom ; l'agent ne peut pas désactiver le code PIN",
+                "it": "Chiamate per parlare con l'agente IA (call con agent: true, facoltativamente prima \"1 per parlare, 2 per rifiutare\"); ask può passare la chiamata all'agente con un tasto; contatti: chiamare per nome, saluto con il nome; l'agente non può disattivare il PIN",
+                "es": "Llamadas para hablar con el agente de IA (call con agent: true, opcionalmente primero \"1 para hablar, 2 para rechazar\"); ask puede pasar la llamada al agente con una tecla; contactos: llamar por nombre, saludo por nombre; el agente no puede desactivar el PIN",
+                "pl": "Połączenia do rozmowy z agentem AI (call z agent: true, opcjonalnie najpierw „1 – rozmowa, 2 – odrzuć”); ask może przekazać połączenie agentowi klawiszem; kontakty: dzwonienie po nazwie, powitanie po imieniu; agent nie może wyłączyć PIN-u",
+                "uk": "Дзвінки для розмови з ШІ-агентом (call з agent: true, за бажанням спершу «1 — розмова, 2 — відхилити»); ask може передати дзвінок агенту клавішею; контакти: дзвінок за ім'ям, привітання на ім'я; агент не може вимкнути ПІН",
+                "zh-cn": "与 AI 助手通话的呼叫（call 加 agent: true，可先询问“按 1 通话，按 2 拒绝”）；ask 可通过按键把通话转给助手；联系人：按名称呼叫并以名字问候；助手无法关闭 PIN"
+            },
             "0.1.0": {
                 "en": "Incoming calls by rules per caller number: a conversation with the AI agent (pi-agent), protected by a PIN on the keypad; speech output and recognition also over OpenRouter, OpenAI or a compatible server with ioBroker.voice as fallback; voice, model and gender per language",
                 "de": "Eingehende Anrufe nach Regeln je Rufnummer: ein Gespräch mit dem KI-Agenten (pi-agent), geschützt durch eine PIN über die Tastatur; Sprachausgabe und Spracherkennung auch über OpenRouter, OpenAI oder einen kompatiblen Server mit ioBroker.voice als Ersatz; Stimme, Modell und Geschlecht je Sprache",
@@ -144,6 +157,7 @@
         "gainDb": 0,
         "ffmpegPath": "",
         "allowList": "",
+        "contacts": [],
         "ringSec": 30,
         "maxCallSec": 120,
         "callsPerHour": 20,

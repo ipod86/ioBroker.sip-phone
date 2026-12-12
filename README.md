@@ -53,9 +53,10 @@ authentication) and:
 |                | Path of ffmpeg                                                        | Only for MP3, OGG and similar files; empty = the ffmpeg that comes with the adapter ([ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)); speech and WAV need no ffmpeg                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 |                | Test call                                                             | Calls a number and speaks a text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Outgoing calls | Allowed numbers                                                       | One pattern per line, `*` = any digits (`**6*`, `0171*`). Empty = only internal numbers `**…`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+|                | Contacts                                                              | Name, number, language and "Confirm before the agent" per person: `to` takes the name, the numbers are allowed, `call` with `agent: true` asks "1 to talk, 2 to decline" first when the box is ticked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 |                | Ring time, Longest call, Calls per hour                               | Limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Incoming calls | Rules                                                                 | Per caller number (pattern as in the allow list, `*` alone = every caller): **talk with the agent**, **leave to the other phones** (the adapter answers "not now", the other phones keep ringing) or **reject**; language and greeting of the conversation. The first matching row wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-|                | Agent PIN                                                             | 4 to 12 digits the caller types on the keypad (end with `#` or wait 4 s, `*` starts again) before the agent answers, because a caller number can be faked. Every rule asks for it unless its column **PIN** is off. Three tries per call; 5 wrong PINs of one number or 10 of all callers within an hour lock further PIN calls for that hour. Empty = no PIN (the log warns at start)                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|                | Agent PIN                                                             | 4 to 12 digits the caller types on the keypad (end with `#` or wait 4 s, `*` starts again) before the agent answers, because a caller number can be faked. Every rule asks for it unless its column **PIN** is off. Three tries per call; 5 wrong PINs of one number or 10 of all callers within an hour lock further PIN calls for that hour. Empty = no PIN (the log warns at start)                                                                                                                                                                                                                                                                                                                                                                                                            |
 |                | Number without a rule                                                 | Leave to the other phones (default) or reject                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Conversation   | AI agent                                                              | The pi-agent instance; each caller number has its own conversation (`phone:<number>`, with the gender of the voice `phone:<number>-female`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 |                | Instructions for the agent                                            | Added to every phone conversation; empty = answer in short spoken sentences; the agent is always told not to read out object IDs or other technical names                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -67,16 +68,17 @@ authentication) and:
 
 ## Commands (`sendTo`)
 
-| Command     | Message                                                                                            | Answer                                                                                            |
-| ----------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `call`      | `{to, text?, file?, voice?, repeat?, ringSec?, wait?}`                                             | `{ok, call, number, result, seconds}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
-| `ask`       | `{to, text, answers?, repeat?, timeoutSec?, confirmText?, speech?, language?}`; `to` may be a list | `{answer, label, text?, number, call, attempts}` or `{error, reason: 'NO_ANSWER', attempts}`      |
-| `say`       | `{text \| file, call?}`                                                                            | `{ok}` when spoken                                                                                |
-| `sendDtmf`  | `{digits, call?}`                                                                                  | `{ok}`                                                                                            |
-| `hangup`    | `{call?}`                                                                                          | `{ok}`                                                                                            |
-| `getCalls`  | `{}`                                                                                               | `{calls: [...]}`                                                                                  |
-| `getStatus` | `{}`                                                                                               | `{registered, status, …}`                                                                         |
-| `help`      | `{}`                                                                                               | `{help, commands}`                                                                                |
+| Command       | Message                                                                                                                               | Answer                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                   | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
+| `ask`         | `{to, text, answers?, repeat?, timeoutSec?, confirmText?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
+| `say`         | `{text \| file, call?}`                                                                                                               | `{ok}` when spoken                                                                                        |
+| `sendDtmf`    | `{digits, call?}`                                                                                                                     | `{ok}`                                                                                                    |
+| `hangup`      | `{call?}`                                                                                                                             | `{ok}`                                                                                                    |
+| `getCalls`    | `{}`                                                                                                                                  | `{calls: [...]}`                                                                                          |
+| `getStatus`   | `{}`                                                                                                                                  | `{registered, status, …}`                                                                                 |
+| `getContacts` | `{}`                                                                                                                                  | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
+| `help`        | `{}`                                                                                                                                  | `{help, commands}`                                                                                        |
 
 `result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `missed` (an incoming
 caller hung up before), `failed`. Errors are
@@ -89,6 +91,40 @@ With `speech: true`, `ask` also listens in the pauses of the message and accepts
 words of a label (`answers: {1: 'ja', 2: 'nein'}` and the person says "ja, bitte" → `answer: '1'`), or yes/no for
 labels that mean yes or no in another language. Without `answers` a spoken yes confirms with `answer: 'yes'`. `text`
 is what the speech recognition heard.
+
+With `agent: '9'` the key 9 does not end the call: the person talks to the AI agent about the message (see the
+conversation below). The agent PIN is asked first (`agentPin: false` skips it — someone else may have taken the
+call), then the greeting (`agentGreeting` or the built-in one). The agent knows the message the person was called
+with. `ask` answers right away with `{answer: '9', label: 'agent', agent: true, …}`; the result of the call follows
+in `call.result` when the conversation ends, which may last up to the longest conversation time.
+
+### Calls to talk with the agent, contacts
+
+The table **Contacts** (tab Outgoing calls) gives people a name: `to: 'Alex'` instead of the number (exact name first,
+then a part of it; `NOT_FOUND` / `AMBIGUOUS` with `candidates`). Their numbers may be called even without a line in the
+allow list, emergency numbers never. The language of the row is the language of the calls to this person.
+
+`call` with `agent: true` calls someone to talk with the AI agent — "call me", or a daily report as a job of pi-agent
+("call Alex at 18:00 and give a report of the system"):
+
+- **Confirm before the agent** (checkbox of the contact, `confirm` in the message, default on): the person hears the
+  text, then "press 1 to talk to the assistant, or 2 to decline the call". 1 starts the conversation, 2 says goodbye
+  and hangs up at once; the answer is the one of `ask` (`{answer: '1', agent: true}`, `{answer: '2', label:
+'declined'}` or `NO_ANSWER`).
+- Without it the conversation starts right after the text (`{ok, agent: true, …}`).
+- The agent PIN is asked first (`agentPin: false` skips it in a script; sent by the AI agent itself it is ignored
+  with a warning — the agent cannot switch off the PIN); the agent knows the text and the name of the contact.
+- A known person is greeted by name and the time of day ("Guten Abend, Alex, hier ist ioBroker."), the agent greets
+  with the name ("Alex, was kann ich für dich tun?") and addresses the person by name now and then. A caller whose
+  number is in the contacts is known by name too — after the PIN, the number alone can be faked.
+
+```js
+sendTo('sip-phone.0', 'call', {
+    to: 'Alex',
+    agent: true,
+    text: 'Guten Abend, hier ist der Tagesbericht von ioBroker.',
+});
+```
 
 ## Conversation with the AI agent
 
@@ -114,8 +150,12 @@ on({ id: 'zigbee.0.cellar_leak.detected', val: true, change: 'ne' }, async () =>
         'ask',
         {
             to: ['0171…', '**610'], // one after another until someone confirms
-            text: 'Achtung! Wasseralarm im Keller. Drücke die 1, um den Alarm zu bestätigen.',
-            answers: { 1: 'confirmed' },
+            text:
+                'Achtung! Wasseralarm im Keller. Drücke die 1, um den Alarm zu bestätigen, ' +
+                'oder die 9 für den Assistenten.',
+            answers: { 1: 'confirmed', 9: 'agent' },
+            agent: '9', // 9: talk to pi-agent about the alarm (after the agent PIN)
+            language: 'de',
             repeat: 3,
             timeoutSec: 45,
         },
@@ -163,6 +203,13 @@ other than the registrar is ignored.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+
+### 0.1.1 (2026-12-12)
+
+- (@sadam6752-tech) `ask` can hand the call over to the AI agent: with `agent: '9'` the key 9 starts a conversation about the message (after the agent PIN)
+- (@sadam6752-tech) `call` with `agent: true` calls someone to talk with the agent, with "1 to talk, 2 to decline" first or at once
+- (@sadam6752-tech) Contacts: people are called by name (`to: 'Alex'`), their numbers are allowed; new command `getContacts`
+- (@sadam6752-tech) The agent greets and addresses a person of the contacts by name, also in incoming calls
 
 ### 0.1.0 (2026-12-11)
 

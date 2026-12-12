@@ -45,6 +45,9 @@ describe('Phone against a mock FRITZ!Box', function () {
                 if (n === '**614') {
                     return { hangupAfterMs: 400 };
                 }
+                if (n === '**615') {
+                    return { digit: '9', digitAfterMs: 300 };
+                }
                 return { digit: '1', digitAfterMs: 1200 };
             },
         });
@@ -67,6 +70,13 @@ describe('Phone against a mock FRITZ!Box', function () {
                 ringSec: 30,
                 maxCallSec: 120,
                 callsPerHour: 20,
+                language: 'de',
+                contacts: [
+                    { name: 'Alex', number: '0171 555', language: 'ru', confirm: true },
+                    { name: 'Alexa', number: '**616' },
+                    { name: 'Bob', number: '**613', confirm: true },
+                    { name: 'Admin', number: '0171666', confirm: false },
+                ],
             },
             timers,
             log,
@@ -157,6 +167,123 @@ describe('Phone against a mock FRITZ!Box', function () {
         assert.equal(res.number, '**610');
         assert.equal(res.attempts.length, 2);
         assert.equal(res.attempts[0].result, 'answered');
+    });
+
+    it('ask: the agent key hands the call over to the agent with the message', async () => {
+        const talks = [];
+        phone.talk = async (call, rule, context) => {
+            talks.push({ number: call.number, state: call.state, rule, context });
+            await new Promise(r => setTimeout(r, 300));
+        };
+        const res = await phone.ask({
+            to: '**615',
+            text: 'Wasseralarm im Keller',
+            answers: { 1: 'confirmed' },
+            agent: '9',
+            language: 'de',
+            timeoutSec: 10,
+        });
+        assert.equal(res.answer, '9');
+        assert.equal(res.label, 'agent'); // added to the answers
+        assert.equal(res.agent, true);
+        await waitFor(() => talks.length === 1 && phone.current === null);
+        assert.equal(talks[0].number, '**615');
+        assert.equal(talks[0].state, 'connected');
+        assert.equal(talks[0].rule.pin, true);
+        assert.equal(talks[0].rule.language, 'de');
+        assert.deepEqual(talks[0].context, { message: 'Wasseralarm im Keller' });
+        await waitFor(() => phone.history[0]?.label === 'agent');
+        assert.equal(reg.state.byes, 1, 'own BYE after the conversation');
+    });
+
+    it('ask: agentPin false skips the PIN, the other keys still confirm', async () => {
+        const talks = [];
+        phone.talk = async (call, rule) => {
+            talks.push(rule);
+        };
+        const confirmed = await phone.ask({ to: '**610', text: 'Alarm', agent: '9', timeoutSec: 10 });
+        assert.equal(confirmed.answer, '1');
+        assert.equal(confirmed.agent, undefined);
+        assert.equal(talks.length, 0);
+        const res = await phone.ask({ to: '**615', text: 'Alarm', agent: '9', agentPin: false, timeoutSec: 10 });
+        assert.equal(res.agent, true);
+        await waitFor(() => talks.length === 1);
+        assert.equal(talks[0].pin, false);
+    });
+
+    it('ask: refuses a wrong agent key and an agent without talk', async () => {
+        phone.talk = async () => undefined;
+        assert.equal((await phone.ask({ to: '**615', text: 'Alarm', agent: '99' })).reason, 'BAD_REQUEST');
+        phone.talk = null;
+        assert.equal((await phone.ask({ to: '**615', text: 'Alarm', agent: '9' })).reason, 'NOT_SUPPORTED');
+        assert.equal(reg.state.invites.length, 0);
+    });
+
+    it('contacts: names to numbers, their numbers allowed, getContacts without numbers', async () => {
+        assert.deepEqual(phone.resolve('alex').number, '0171555');
+        assert.equal(phone.resolve('Al').reason, 'AMBIGUOUS');
+        assert.deepEqual(phone.resolve('Al').candidates, ['Alex', 'Alexa']);
+        assert.equal(phone.resolve('Carl').reason, 'NOT_FOUND');
+        assert.equal(phone.resolve('**610').number, '**610');
+        assert.equal((await phone.call({ to: 'Carl', text: 'x' })).reason, 'NOT_FOUND');
+        assert.equal((await phone.call({ to: '0171556', text: 'x' })).reason, 'NOT_ALLOWED');
+        assert.equal(reg.state.invites.length, 0);
+        const res = await phone.call({ to: 'Alex', text: 'Hallo' });
+        assert.equal(res.result, 'answered');
+        assert.equal(reg.state.invites[0].number, '0171555'); // a contact needs no line in the allow list
+        assert.deepEqual(phone.getContacts().contacts[0], { name: 'Alex', language: 'ru' });
+        assert.equal(JSON.stringify(phone.getContacts()).includes('0171'), false);
+    });
+
+    it('call agent: with confirm, 1 talks with the agent about the text', async () => {
+        const talks = [];
+        const texts = [];
+        phone.audio = { load: async o => (texts.push(o), tone(440, 300)) };
+        phone.talk = async (call, rule, context) => {
+            talks.push({ rule, context });
+        };
+        const res = await phone.call({ to: 'Alex', agent: true, text: 'Tagesbericht', timeoutSec: 10 });
+        assert.equal(res.answer, '1');
+        assert.equal(res.agent, true);
+        await waitFor(() => talks.length === 1 && phone.current === null);
+        assert.equal(talks[0].rule.language, 'ru');
+        assert.equal(talks[0].rule.pin, true);
+        assert.deepEqual(talks[0].context, { message: 'Tagesbericht', name: 'Alex' });
+        assert.match(texts[0].text, /^Tagesbericht Нажмите 1/); // the offer in the language of the contact
+    });
+
+    it('call agent: with confirm, 2 declines and frees the line', async () => {
+        const talks = [];
+        const texts = [];
+        phone.audio = { load: async o => (texts.push(o.text), tone(440, 300)) };
+        phone.talk = async () => {
+            talks.push(1);
+        };
+        const res = await phone.call({ to: 'Bob', agent: true, timeoutSec: 10 });
+        assert.match(texts[0], /^Guten (Morgen|Tag|Abend), Bob, hier ist ioBroker\. Drücke die 1/);
+        assert.equal(res.answer, '2');
+        assert.equal(res.label, 'declined');
+        assert.equal(res.agent, undefined);
+        assert.equal(phone.current, null);
+        assert.equal(reg.state.byes, 1);
+        assert.equal(talks.length, 0);
+    });
+
+    it('call agent: without confirm the conversation starts at once', async () => {
+        const talks = [];
+        phone.talk = async (call, rule, context) => {
+            talks.push({ state: call.state, rule, context });
+        };
+        const res = await phone.call({ to: 'Admin', agent: true, agentPin: false });
+        assert.equal(res.ok, true);
+        assert.equal(res.agent, true);
+        await waitFor(() => talks.length === 1 && phone.current === null);
+        assert.equal(talks[0].state, 'connected');
+        assert.equal(talks[0].rule.pin, false);
+        assert.deepEqual(talks[0].context, { message: '', name: 'Admin' });
+        phone.talk = null;
+        assert.equal((await phone.call({ to: 'Admin', agent: true })).reason, 'NOT_SUPPORTED');
+        await new Promise(r => setTimeout(r, 800)); // the mock still sends its digit into the ended call
     });
 
     it('ask: NO_ANSWER when nobody confirms', async () => {

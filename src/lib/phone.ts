@@ -10,8 +10,8 @@ import { EventEmitter } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SipUA, type Reply, type StatusEvent } from './sip/ua';
 import { Call, type CallResult, type DtmfMode } from './call';
-import { checkNumber, cleanNumber, patternToRegExp, RateLimit } from './policy';
-import { isNo, isYes, listen, words, type Transcriber } from './speech';
+import { checkNumber, cleanNumber, isEmergency, patternToRegExp, RateLimit } from './policy';
+import { introFor, isNo, isYes, listen, phrasesFor, words, type Transcriber } from './speech';
 import { concat, silence, tone } from './audio/pcm';
 import * as sip from './sip/message';
 import type { CodecName } from './sip/sdp';
@@ -46,6 +46,20 @@ export interface PhoneConfig {
     incomingRules: IncomingRule[];
     /** For a number without a rule: ignore (480, the other phones keep ringing) or reject (603) */
     incomingDefault: 'ignore' | 'reject';
+    /** People that may be called by name; their numbers are allowed like the allow list */
+    contacts?: Contact[];
+    /** Language of the system, for the phrases of the phone */
+    language?: string;
+}
+
+/** One row of the table "Contacts" */
+export interface Contact {
+    name: string;
+    number: string;
+    /** Language of the calls to this person; '' = the language of the system */
+    language?: string;
+    /** call with agent: true first asks "1 to talk, 2 to decline" (default true) */
+    confirm?: boolean;
 }
 
 /** One row of the table "Incoming calls" */
@@ -122,6 +136,15 @@ export interface CallRequest extends AudioRequest {
     to: string;
     repeat?: number;
     ringSec?: number;
+    /** After the answer (and the text) the person talks to the agent */
+    agent?: boolean;
+    /** With agent: first "1 to talk, 2 to decline"; default: the setting of the contact, else true */
+    confirm?: boolean;
+    /** With agent: ask for the agent PIN first (default true) */
+    agentPin?: boolean;
+    /** With agent: own greeting; '' = the built-in one */
+    agentGreeting?: string;
+    timeoutSec?: number;
 }
 
 export interface AskRequest extends AudioRequest {
@@ -135,6 +158,14 @@ export interface AskRequest extends AudioRequest {
     speech?: boolean;
     /** Language of the spoken answer */
     language?: string;
+    /** This digit hands the call over to a conversation with the agent instead of hanging up */
+    agent?: string;
+    /** Ask for the agent PIN before the conversation (default true) */
+    agentPin?: boolean;
+    /** Own greeting of the agent; '' = the built-in one */
+    agentGreeting?: string;
+    /** What the agent is told about the call (default: the text) */
+    context?: TalkContext;
 }
 
 export interface CallAnswer {
@@ -143,6 +174,8 @@ export interface CallAnswer {
     number: string;
     result: CallResult | '';
     seconds: number;
+    /** The call goes on as a conversation with the agent */
+    agent?: true;
 }
 
 export interface Attempt {
@@ -160,6 +193,15 @@ export interface AskAnswer {
     number: string;
     call: string;
     attempts: Attempt[];
+    /** The call goes on as a conversation with the agent; call.result follows when it ends */
+    agent?: true;
+}
+
+/** Why the agent talks in an outgoing call: the message the person was called with ('' = none) */
+export interface TalkContext {
+    message: string;
+    /** Name of the contact that was called */
+    name?: string;
 }
 
 export interface HistoryEntry {
@@ -207,7 +249,8 @@ export class Phone extends EventEmitter {
     private readonly log: Logger;
     private readonly audio: AudioSource;
     private readonly limit: RateLimit;
-    private readonly talk: ((call: Call, rule: IncomingRule) => Promise<void>) | null;
+    private readonly talk: ((call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>) | null;
+    private readonly maxTimers = new WeakMap<Call, unknown>();
     private readonly stt: Transcriber | null;
     current: Call | null = null;
     history: HistoryEntry[] = [];
@@ -219,8 +262,8 @@ export class Phone extends EventEmitter {
         log: Logger;
         audio: AudioSource;
         version?: string;
-        /** Conversation in an incoming call (rule action "agent") */
-        talk?: (call: Call, rule: IncomingRule) => Promise<void>;
+        /** Conversation in an incoming call (rule action "agent") or after the agent digit of ask */
+        talk?: (call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>;
         /** Speech recognition for spoken answers of ask */
         stt?: Transcriber;
     }) {
@@ -358,10 +401,51 @@ export class Phone extends EventEmitter {
             return { error: 'A call is already running', reason: 'BUSY' };
         }
         const verdict = checkNumber(number, this.config.allowList);
-        if (!verdict.ok) {
+        if (!verdict.ok && !(verdict.reason === 'NOT_ALLOWED' && this.contactOf(number) && !isEmergency(number))) {
             return { error: verdict.error, reason: verdict.reason };
         }
         return null;
+    }
+
+    /** The contact with this number */
+    contactOf(number: string): Contact | undefined {
+        return number ? (this.config.contacts || []).find(c => cleanNumber(c.number) === number) : undefined;
+    }
+
+    /**
+     * A number or a name of the contacts to the number to dial: the exact name first, then a part of it.
+     */
+    resolve(to: unknown): { number: string; contact?: Contact } | Failure {
+        const raw = typeof to === 'string' || typeof to === 'number' ? String(to).trim() : '';
+        const contacts = (this.config.contacts || []).filter(c => c.name && cleanNumber(c.number));
+        const names = contacts.map(c => c.name);
+        if (!raw) {
+            return { error: 'to is missing', reason: 'BAD_REQUEST' };
+        }
+        if (!/\p{L}/u.test(raw)) {
+            const number = cleanNumber(raw);
+            return { number, contact: this.contactOf(number) };
+        }
+        const name = raw.toLowerCase();
+        let found = contacts.filter(c => c.name.trim().toLowerCase() === name);
+        if (!found.length) {
+            found = contacts.filter(c => c.name.toLowerCase().includes(name));
+        }
+        if (found.length === 1) {
+            return { number: cleanNumber(found[0].number), contact: found[0] };
+        }
+        return found.length
+            ? { error: `"${raw}" fits several contacts`, reason: 'AMBIGUOUS', candidates: found.map(c => c.name) }
+            : { error: `No contact "${raw}" in the adapter settings`, reason: 'NOT_FOUND', candidates: names };
+    }
+
+    /** The contacts that may be called by name (without their numbers) */
+    getContacts(): { contacts: Array<{ name: string; language?: string }> } {
+        return {
+            contacts: (this.config.contacts || [])
+                .filter(c => c.name && cleanNumber(c.number))
+                .map(c => ({ name: c.name, ...(c.language ? { language: c.language } : {}) })),
+        };
     }
 
     private hourlyLimit(): Failure {
@@ -371,12 +455,21 @@ export class Phone extends EventEmitter {
     /**
      * Calls a number and says something (or nothing: then it only rings and ends when answered).
      */
-    async call(m: CallRequest): Promise<CallAnswer | Failure> {
-        const number = cleanNumber(m.to);
+    async call(m: CallRequest): Promise<CallAnswer | AskAnswer | Failure> {
+        const to = this.resolve(m.to);
+        if ('error' in to) {
+            return to;
+        }
+        const number = to.number;
         const no = this.refuse(number);
         if (no) {
             return no;
         }
+        const language = m.language || to.contact?.language || undefined;
+        if (m.agent) {
+            return this.callAgent({ ...m, language }, number, to.contact);
+        }
+        m = { ...m, language };
         let audio: Int16Array | null = null;
         if (m.text || m.file) {
             try {
@@ -410,13 +503,100 @@ export class Phone extends EventEmitter {
     }
 
     /**
+     * A call to talk with the agent: with confirm first "1 to talk, 2 to decline" (an ask), else the conversation
+     * starts right after the answer and the text.
+     */
+    private async callAgent(
+        m: CallRequest,
+        number: string,
+        contact?: Contact,
+    ): Promise<CallAnswer | AskAnswer | Failure> {
+        if (!this.talk) {
+            return { error: 'No agent is set in the settings', reason: 'NOT_SUPPORTED' };
+        }
+        if (m.file) {
+            return { error: 'agent works with text only, not with file', reason: 'BAD_REQUEST' };
+        }
+        const language = m.language || this.config.language || 'en';
+        const phrases = phrasesFor(language);
+        const message = String(m.text || '').trim();
+        const confirm = m.confirm ?? contact?.confirm ?? true;
+        if (confirm) {
+            const res = await this.ask({
+                to: number,
+                text: `${message || introFor(language, contact?.name)} ${phrases.agentOffer}`,
+                answers: { 1: 'agent', 2: 'declined' },
+                agent: '1',
+                agentPin: m.agentPin,
+                agentGreeting: m.agentGreeting,
+                confirmText: phrases.goodbye,
+                voice: m.voice,
+                language: m.language,
+                ringSec: m.ringSec,
+                repeat: m.repeat,
+                timeoutSec: m.timeoutSec,
+                context: { message, name: contact?.name },
+            });
+            return res;
+        }
+        let audio: Int16Array;
+        try {
+            // without an own text the person is greeted, so the PIN prompt that follows has a start
+            audio = await this.audio.load({
+                text: message || introFor(language, contact?.name),
+                voice: m.voice,
+                language: m.language,
+            });
+        } catch (e) {
+            return { error: (e as Error).message, reason: 'BAD_REQUEST' };
+        }
+        if (!this.limit.take()) {
+            return this.hourlyLimit();
+        }
+        const call = await this.dial(number, m.ringSec);
+        if (call.state !== 'connected') {
+            await call.ended;
+            return this.done(call);
+        }
+        try {
+            await this.delay(600); // the first words are lost while the handset comes to the ear
+            await call.rtp?.play(concat(audio, silence(400)));
+        } catch {
+            // hung up while it was spoken
+        }
+        if (call.state !== 'connected') {
+            await call.ended;
+            return this.done(call);
+        }
+        this.handOver(call, {
+            language: m.language,
+            greeting: m.agentGreeting,
+            pin: m.agentPin !== false,
+            context: { message, name: contact?.name },
+            answer: '',
+            label: 'agent',
+        });
+        return { ok: true, call: call.id, number, result: 'answered', seconds: call.seconds, agent: true };
+    }
+
+    /**
      * Calls numbers one after another, says the text and waits for a digit.
      */
     async ask(m: AskRequest): Promise<AskAnswer | Failure> {
-        const numbers = (Array.isArray(m.to) ? m.to : [m.to]).map(cleanNumber).filter(Boolean);
+        const numbers: string[] = [];
+        let language = m.language;
+        for (const to of (Array.isArray(m.to) ? m.to : [m.to]).filter(t => t !== '' && t !== null && t !== undefined)) {
+            const r = this.resolve(to);
+            if ('error' in r) {
+                return r;
+            }
+            numbers.push(r.number);
+            language ||= r.contact?.language || undefined;
+        }
         if (!numbers.length) {
             return { error: 'to is missing', reason: 'BAD_REQUEST' };
         }
+        m = { ...m, language };
         if (!m.text && !m.file) {
             return { error: 'text or file is missing', reason: 'BAD_REQUEST' };
         }
@@ -426,7 +606,20 @@ export class Phone extends EventEmitter {
                 return no; // check the whole list before the first call
             }
         }
-        const answers = normalizeAnswers(m.answers);
+        let answers = normalizeAnswers(m.answers);
+        const agentDigit =
+            m.agent === undefined || m.agent === null || m.agent === '' ? '' : String(m.agent).toUpperCase();
+        if (agentDigit) {
+            if (!/^[0-9*#A-D]$/.test(agentDigit)) {
+                return { error: 'agent must be one key of the keypad (0-9, * or #)', reason: 'BAD_REQUEST' };
+            }
+            if (!this.talk) {
+                return { error: 'No agent is set in the settings', reason: 'NOT_SUPPORTED' };
+            }
+            if (answers && answers[agentDigit] === undefined) {
+                answers = { ...answers, [agentDigit]: 'agent' };
+            }
+        }
         let audio: Int16Array;
         let confirm = concat(tone(880, 150), silence(80), tone(1320, 200));
         try {
@@ -459,6 +652,26 @@ export class Phone extends EventEmitter {
                 const got = await this.waitForAnswer(call, audio, answers, repeat, timeoutSec, m);
                 answer = got.answer;
                 text = got.text;
+                if (agentDigit && answer === agentDigit && call.state === 'connected' && this.talk) {
+                    attempts.push({ number, result: 'answered' });
+                    this.handOver(call, {
+                        language: m.language,
+                        greeting: m.agentGreeting,
+                        pin: m.agentPin !== false,
+                        context: m.context || { message: m.text ? String(m.text) : 'an audio message' },
+                        answer,
+                        label: answers?.[answer] ?? 'agent',
+                    });
+                    return {
+                        answer,
+                        label: answers?.[answer] ?? 'agent',
+                        ...(text ? { text } : {}),
+                        number,
+                        call: call.id,
+                        attempts,
+                        agent: true,
+                    };
+                }
                 if (answer && call.state === 'connected') {
                     call.confirm();
                     try {
@@ -483,6 +696,31 @@ export class Phone extends EventEmitter {
     /**
      * Plays the message and waits for a digit, or — with speech — also for a spoken answer in the pauses.
      */
+    /**
+     * Goes on with a call of ask as a conversation with the agent, in the background: the caller of ask has its
+     * answer already, the result of the call follows in the history and in call.result.
+     */
+    private handOver(
+        call: Call,
+        o: { language?: string; greeting?: string; pin: boolean; context: TalkContext; answer: string; label: string },
+    ): void {
+        const number = call.number;
+        this.log.info(`Call to ${number}: handed over to the agent`);
+        this.setLimit(call, this.config.maxTalkSec ?? 900); // a conversation now, no longer a message
+        const rule: IncomingRule = { number, action: 'agent', language: o.language, greeting: o.greeting, pin: o.pin };
+        void (async () => {
+            try {
+                await this.talk?.(call, rule, o.context);
+            } finally {
+                if (call.state === 'connected') {
+                    await call.hangup();
+                }
+                await call.ended;
+                this.done(call, { ...(o.answer ? { answer: o.answer } : {}), label: o.label });
+            }
+        })().catch((e: Error) => this.log.warn(`Call to ${number}: ${e.message}`));
+    }
+
     private async waitForAnswer(
         call: Call,
         audio: Int16Array,
@@ -628,20 +866,15 @@ export class Phone extends EventEmitter {
      * Keeps the call as the current one until it ends, with the longest call time and the events for main.
      */
     private track(call: Call): void {
-        const number = call.number;
         this.current = call;
-        let maxTimer: unknown = null;
         // outgoing calls say a message, incoming ones are conversations: each has its own limit
         const maxSec = call.direction === 'in' ? (this.config.maxTalkSec ?? 900) : this.config.maxCallSec;
         call.on('state', (state: string) => {
-            if (state === 'connected' && maxSec > 0) {
-                maxTimer = this.timers.setTimeout(() => {
-                    this.log.info(`Call with ${number || 'unknown'} reached the longest call time, hanging up`);
-                    void call.hangup();
-                }, maxSec * 1000);
+            if (state === 'connected') {
+                this.setLimit(call, maxSec);
             }
             if (state === 'ended') {
-                this.timers.clearTimeout(maxTimer);
+                this.clearLimit(call);
                 if (this.current === call) {
                     this.current = null;
                 }
@@ -671,6 +904,28 @@ export class Phone extends EventEmitter {
                 `${call.reason ? ` (${call.reason})` : ''}, ${call.seconds} s`,
         );
         return { ok: true, call: call.id, number: call.number, result: call.result, seconds: call.seconds };
+    }
+
+    /** (Re)starts the longest call time of a connected call; 0 = no limit. */
+    private setLimit(call: Call, maxSec: number): void {
+        this.clearLimit(call);
+        if (maxSec > 0) {
+            this.maxTimers.set(
+                call,
+                this.timers.setTimeout(() => {
+                    this.log.info(`Call with ${call.number || 'unknown'} reached the longest call time, hanging up`);
+                    void call.hangup();
+                }, maxSec * 1000),
+            );
+        }
+    }
+
+    private clearLimit(call: Call): void {
+        const timer = this.maxTimers.get(call);
+        if (timer) {
+            this.timers.clearTimeout(timer);
+            this.maxTimers.delete(call);
+        }
     }
 
     /** Adds a call to the history (newest first, 20 entries). */

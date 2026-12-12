@@ -103,5 +103,10 @@
     "Fallback voice (ioBroker.voice)": "Reservestem (ioBroker.voice)",
     "Agent PIN (4 to 12 digits)": "Agent-pincode (4 tot 12 cijfers)",
     "Asked on the keypad before a call reaches the agent, because a caller number can be faked. Empty = no PIN.": "Wordt via het toetsenbord gevraagd voordat een oproep de agent bereikt, want een nummer kan worden vervalst. Leeg = geen pincode.",
-    "PIN": "Pincode"
+    "PIN": "Pincode",
+    "Contacts": "Contacten",
+    "Name": "Naam",
+    "Number": "Nummer",
+    "Confirm before the agent": "Bevestigen vóór de agent",
+    "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Gebeld op naam (to: \"Alex\"); hun nummers zijn ook zonder de lijst met toegestane nummers toegestaan. Bevestigen: een gesprek met de agent vraagt eerst 1 om te praten, 2 om te weigeren."
 }

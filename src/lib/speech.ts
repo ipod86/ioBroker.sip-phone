@@ -357,6 +357,20 @@ export interface Phrases {
     pinWrong: string;
     /** No more tries */
     pinLocked: string;
+    /** Start of an outgoing call to talk with the agent, when there is no own text */
+    callIntro: string;
+    /** Offer of an outgoing call: 1 talks with the agent, 2 declines */
+    agentOffer: string;
+    /** The PIN prompt without the greeting in front (the person has been greeted already) */
+    pinOnly: string;
+    /** Greeting by the time of day */
+    morning: string;
+    day: string;
+    evening: string;
+    /** Start of a call to a known person: {hello} and {name} are replaced */
+    introNamed: string;
+    /** Greeting of the agent for a known person */
+    greetingNamed: string;
 }
 
 const PHRASES: Record<string, Phrases> = {
@@ -370,6 +384,14 @@ const PHRASES: Record<string, Phrases> = {
         pinPrompt: 'Hallo, hier ist ioBroker. Bitte gib deine PIN ein und drücke die Raute.',
         pinWrong: 'Die PIN ist falsch. Bitte noch einmal.',
         pinLocked: 'Die PIN ist falsch. Auf Wiederhören.',
+        callIntro: 'Hallo, hier ist ioBroker.',
+        agentOffer: 'Drücke die 1, um mit dem Assistenten zu sprechen, oder die 2, um den Anruf abzulehnen.',
+        pinOnly: 'Bitte gib deine PIN ein und drücke die Raute.',
+        morning: 'Guten Morgen',
+        day: 'Guten Tag',
+        evening: 'Guten Abend',
+        introNamed: '{hello}, {name}, hier ist ioBroker.',
+        greetingNamed: '{name}, was kann ich für dich tun?',
     },
     en: {
         greeting: 'Hello, this is ioBroker. What can I do for you?',
@@ -381,6 +403,14 @@ const PHRASES: Record<string, Phrases> = {
         pinPrompt: 'Hello, this is ioBroker. Please enter your PIN and press the hash key.',
         pinWrong: 'The PIN is wrong. Please try again.',
         pinLocked: 'The PIN is wrong. Goodbye.',
+        callIntro: 'Hello, this is ioBroker.',
+        agentOffer: 'Press 1 to talk to the assistant, or 2 to decline the call.',
+        pinOnly: 'Please enter your PIN and press the hash key.',
+        morning: 'Good morning',
+        day: 'Good afternoon',
+        evening: 'Good evening',
+        introNamed: '{hello}, {name}, this is ioBroker.',
+        greetingNamed: '{name}, what can I do for you?',
     },
     ru: {
         greeting: 'Здравствуйте, это ioBroker. Чем могу помочь?',
@@ -392,10 +422,36 @@ const PHRASES: Record<string, Phrases> = {
         pinPrompt: 'Здравствуйте, это ioBroker. Введите ПИН-код и нажмите решётку.',
         pinWrong: 'Неверный ПИН-код. Попробуйте ещё раз.',
         pinLocked: 'Неверный ПИН-код. До свидания.',
+        callIntro: 'Здравствуйте, это ioBroker.',
+        agentOffer: 'Нажмите 1, чтобы поговорить с ассистентом, или 2, чтобы отклонить звонок.',
+        pinOnly: 'Введите ПИН-код и нажмите решётку.',
+        morning: 'Доброе утро',
+        day: 'Добрый день',
+        evening: 'Добрый вечер',
+        introNamed: '{hello}, {name}, это ioBroker.',
+        greetingNamed: '{name}, чем могу помочь?',
     },
 };
 
 /** The phrases of a language; English for a language without its own */
 export function phrasesFor(language: string): Phrases {
     return PHRASES[language] || PHRASES.en;
+}
+
+/** Good morning (until 11), good day (until 18) or good evening, by the local hour */
+export function helloFor(language: string, hour = new Date().getHours()): string {
+    const p = phrasesFor(language);
+    return hour >= 4 && hour < 11 ? p.morning : hour >= 11 && hour < 18 ? p.day : p.evening;
+}
+
+/** "Good evening, Alex, this is ioBroker." — or the plain start without a name */
+export function introFor(language: string, name?: string, hour?: number): string {
+    const p = phrasesFor(language);
+    return name ? p.introNamed.replace('{hello}', helloFor(language, hour)).replace('{name}', name) : p.callIntro;
+}
+
+/** The greeting of the agent: with the name of a known person */
+export function greetingFor(language: string, name?: string): string {
+    const p = phrasesFor(language);
+    return name ? p.greetingNamed.replace('{name}', name) : p.greeting;
 }

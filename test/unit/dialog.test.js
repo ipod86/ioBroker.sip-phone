@@ -4,7 +4,18 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { Vad } = require('../../build/lib/audio/vad');
 const { tone, silence } = require('../../build/lib/audio/pcm');
-const { isYes, isNo, isGoodbye, toWav, phrasesFor, genderNote, withFallback } = require('../../build/lib/speech');
+const {
+    isYes,
+    isNo,
+    isGoodbye,
+    toWav,
+    phrasesFor,
+    genderNote,
+    withFallback,
+    helloFor,
+    introFor,
+    greetingFor,
+} = require('../../build/lib/speech');
 const { runDialog } = require('../../build/lib/dialog');
 
 const timers = { setTimeout, clearTimeout, setInterval, clearInterval };
@@ -86,6 +97,14 @@ describe('Words of the phone', () => {
     it('built-in phrases fall back to English', () => {
         assert.equal(phrasesFor('ru').yes, 'да');
         assert.equal(phrasesFor('xx').greeting, phrasesFor('en').greeting);
+        assert.equal(helloFor('ru', 8), 'Доброе утро');
+        assert.equal(helloFor('de', 14), 'Guten Tag');
+        assert.equal(helloFor('en', 21), 'Good evening');
+        assert.equal(helloFor('en', 2), 'Good evening');
+        assert.equal(introFor('ru', 'Alex', 19), 'Добрый вечер, Alex, это ioBroker.');
+        assert.equal(introFor('de'), phrasesFor('de').callIntro);
+        assert.equal(greetingFor('ru', 'Alex'), 'Alex, чем могу помочь?');
+        assert.equal(greetingFor('en'), phrasesFor('en').greeting);
     });
 
     it('writes a WAV file', () => {
@@ -306,7 +325,7 @@ describe('fallback speech recognition', () => {
 
 describe('agent PIN', () => {
     const { EventEmitter } = require('node:events');
-    const { askPin, pinOf, PinGuard, LOCK_MS } = require('../../build/lib/pin');
+    const { askPin, pinOf, PinGuard, LOCK_MS, keepPinForAgent } = require('../../build/lib/pin');
     const timers = {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: t => clearTimeout(t),
@@ -325,6 +344,18 @@ describe('agent PIN', () => {
         };
         return { call, say };
     };
+
+    it('the agent cannot switch off the PIN, a script can', () => {
+        const fromAgent = { to: 'Alex', agent: true, agentPin: false };
+        assert.equal(keepPinForAgent(fromAgent, 'system.adapter.pi-agent.0', 'pi-agent.0'), true);
+        assert.equal('agentPin' in fromAgent, false);
+        const fromScript = { to: 'Alex', agent: true, agentPin: false };
+        assert.equal(keepPinForAgent(fromScript, 'system.adapter.javascript.0', 'pi-agent.0'), false);
+        assert.equal(fromScript.agentPin, false);
+        const withPin = { agentPin: true };
+        assert.equal(keepPinForAgent(withPin, 'system.adapter.pi-agent.0', 'pi-agent.0'), false);
+        assert.equal(withPin.agentPin, true);
+    });
 
     it('takes only 4 to 12 digits', () => {
         assert.equal(pinOf(''), '');

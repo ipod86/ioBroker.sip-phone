@@ -6,12 +6,21 @@
 
 import * as utils from '@iobroker/adapter-core';
 import ffmpegStatic from 'ffmpeg-static';
-import { Phone, type AskRequest, type AudioRequest, type CallRequest, type IncomingRule } from './lib/phone';
+import {
+    Phone,
+    type AskRequest,
+    type AudioRequest,
+    type CallRequest,
+    type Contact,
+    type IncomingRule,
+    type TalkContext,
+} from './lib/phone';
 import { runDialog, type AgentAnswer } from './lib/dialog';
 import { getCredentials } from '@iobroker/adapter-core/credentials';
 import { keySourceOf, resolveApiKey } from './lib/api-key';
 import {
     genderNote,
+    greetingFor,
     phrasesFor,
     withFallback,
     httpTranscriber,
@@ -34,7 +43,7 @@ import {
 } from './lib/tts-server';
 import { cleanNumber } from './lib/policy';
 import { TtsCache } from './lib/tts-cache';
-import { askPin, LOCK_PER_NUMBER, LOCK_TOTAL, PIN_TRIES, PinGuard, pinOf } from './lib/pin';
+import { askPin, keepPinForAgent, LOCK_PER_NUMBER, LOCK_TOTAL, PIN_TRIES, PinGuard, pinOf } from './lib/pin';
 import { concat, silence } from './lib/audio/pcm';
 import type { Call } from './lib/call';
 import type { CodecName } from './lib/sip/sdp';
@@ -133,12 +142,14 @@ class SipPhone extends utils.Adapter {
                     callsPerHour: int(c.callsPerHour, 0, 1000, 20),
                     incomingRules: rulesOf(c.incomingRules),
                     incomingDefault: c.incomingDefault === 'reject' ? 'reject' : 'ignore',
+                    contacts: contactsOf(c.contacts),
+                    language: this.systemLanguage,
                 },
                 timers,
                 log: this.log,
                 audio: { load: m => this.loadAudio(m) },
                 version: this.version,
-                talk: (call, rule) => this.talk(call, rule, timers),
+                talk: (call, rule, context) => this.talk(call, rule, timers, context),
                 stt: this.transcriber(),
             });
             this.phone = phone;
@@ -254,15 +265,22 @@ class SipPhone extends utils.Adapter {
     }
 
     /**
-     * An incoming call taken for the agent: the conversation until one side hangs up.
+     * A call with the agent until one side hangs up: an incoming call, or a call of ask after its agent digit
+     * (context: the message the person was called with).
      */
-    private async talk(call: Call, rule: IncomingRule, timers: Timers): Promise<void> {
-        const language = (rule.language || this.systemLanguage || 'en').trim().toLowerCase();
-        if (rule.pin !== false && !(await this.pinPassed(call, language, timers))) {
+    private async talk(call: Call, rule: IncomingRule, timers: Timers, context?: TalkContext): Promise<void> {
+        // a caller of the contacts is known by name (only after the PIN, the number alone can be faked)
+        const contact = this.phone?.contactOf(call.number);
+        const person = context?.name || contact?.name || '';
+        const language = (rule.language || contact?.language || this.systemLanguage || 'en').trim().toLowerCase();
+        // an outgoing call has greeted the person already: the PIN prompt goes without "hello, this is ioBroker"
+        const prompt = context ? phrasesFor(language).pinOnly : undefined;
+        if (rule.pin !== false && !(await this.pinPassed(call, language, timers, prompt))) {
             return;
         }
         const agent = String(this.config.agentInstance || 'pi-agent.0');
-        const who = call.name ? `${call.name} (${call.number || 'no number'})` : call.number || 'unknown';
+        const name = person || call.name;
+        const who = name ? `${name} (${call.number || 'no number'})` : call.number || 'unknown';
         const instructions = [
             String(this.config.agentInstructions || '').trim() ||
                 'You are answering a phone call of a member of the household. The caller hears your answer as ' +
@@ -270,8 +288,19 @@ class SipPhone extends utils.Adapter {
             // always, also with own instructions: whatever is in the answer is read out on the phone
             'Never say object IDs, state paths, adapter instance names or other technical names: name devices and ' +
                 'values the way a person in the house calls them (e.g. "the test lamp", not "0_userdata.0.agent.testLamp").',
-            `Caller: ${who}.`,
-        ].join(' ');
+            context
+                ? context.message
+                    ? `ioBroker called ${who} with this message: "${context.message}" and the person now talks to ` +
+                      'you about it: they may ask what happened, want details or want something done.'
+                    : `ioBroker called ${who} and the person now talks to you.`
+                : `Caller: ${who}.`,
+            person
+                ? `The person is ${person}: address them by name now and then, naturally (e.g. "Good, ${person}, ` +
+                  'I have switched it off"), not in every sentence.'
+                : '',
+        ]
+            .filter(Boolean)
+            .join(' ');
         const gender = this.voiceRow(language).gender;
         await this.setState('call.heard', '', true);
         await this.setState('call.answer', '', true);
@@ -314,7 +343,7 @@ class SipPhone extends utils.Adapter {
             },
             {
                 language,
-                greeting: String(rule.greeting || '').trim(),
+                greeting: String(rule.greeting || '').trim() || (person ? greetingFor(language, person) : ''),
                 // the gender of the voice is part of the key: the earlier answers in the other gender would keep the
                 // agent in that gender, so a new gender starts a conversation of its own
                 conversation: `phone:${call.number || 'anonymous'}${gender ? `-${gender}` : ''}`,
@@ -328,7 +357,7 @@ class SipPhone extends utils.Adapter {
      * The PIN of the settings before the agent; true when it was typed or none is set. The caller number can be
      * faked, so the PIN is what lets a caller talk to the agent.
      */
-    private async pinPassed(call: Call, language: string, timers: Timers): Promise<boolean> {
+    private async pinPassed(call: Call, language: string, timers: Timers, prompt?: string): Promise<boolean> {
         const pin = pinOf(this.config.agentPin);
         if (pin === '') {
             return true;
@@ -369,7 +398,7 @@ class SipPhone extends utils.Adapter {
             { timers, say },
             {
                 pin,
-                prompt: phrases.pinPrompt,
+                prompt: prompt || phrases.pinPrompt,
                 wrong: phrases.pinWrong,
                 onWrong: () => {
                     this.pinGuard.failed(call.number);
@@ -716,6 +745,12 @@ class SipPhone extends utils.Adapter {
         };
         // checked field by field in the phone: numbers are cleaned, unknown fields ignored
         const m = (obj.message && typeof obj.message === 'object' ? obj.message : {}) as Record<string, unknown>;
+        if (
+            (obj.command === 'call' || obj.command === 'ask') &&
+            keepPinForAgent(m, obj.from, String(this.config.agentInstance || 'pi-agent.0'))
+        ) {
+            this.log.warn(`${obj.from} asked to call without the agent PIN: the PIN is asked anyway`);
+        }
         if (obj.command === 'help') {
             answer(helpAnswer());
             return;
@@ -743,6 +778,7 @@ class SipPhone extends utils.Adapter {
             'hangup',
             'getCalls',
             'getStatus',
+            'getContacts',
             'testConnection',
             'testCall',
         ];
@@ -776,6 +812,8 @@ class SipPhone extends utils.Adapter {
                 return answer(phone.getCalls());
             case 'getStatus':
                 return answer(phone.getStatus());
+            case 'getContacts':
+                return answer(phone.getContacts());
             case 'testConnection': {
                 const s = phone.getStatus();
                 return answer(
@@ -864,6 +902,21 @@ function rulesOf(rows: unknown): IncomingRule[] {
             language: typeof r.language === 'string' ? r.language.trim() : '',
             greeting: typeof r.greeting === 'string' ? r.greeting.trim() : '',
             pin: r.pin !== false,
+        }));
+}
+
+/** The table "Contacts": rows with a name and a number */
+function contactsOf(rows: unknown): Contact[] {
+    if (!Array.isArray(rows)) {
+        return [];
+    }
+    return (rows as Array<Record<string, unknown>>)
+        .filter(r => r && typeof r.name === 'string' && r.name.trim() && cleanNumber(r.number))
+        .map(r => ({
+            name: String(r.name).trim(),
+            number: cleanNumber(r.number),
+            language: typeof r.language === 'string' ? r.language.trim().toLowerCase() : '',
+            confirm: r.confirm !== false,
         }));
 }
 

@@ -103,5 +103,10 @@
     "Fallback voice (ioBroker.voice)": "Запасний голос (ioBroker.voice)",
     "Agent PIN (4 to 12 digits)": "PIN-код для агента (4–12 цифр)",
     "Asked on the keypad before a call reaches the agent, because a caller number can be faked. Empty = no PIN.": "Запитується з клавіатури телефону, перш ніж дзвінок потрапить до агента: номер можна підробити. Порожньо = без PIN-коду.",
-    "PIN": "PIN-код"
+    "PIN": "PIN-код",
+    "Contacts": "Контакти",
+    "Name": "Ім'я",
+    "Number": "Номер",
+    "Confirm before the agent": "Підтвердження перед агентом",
+    "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Дзвінок за ім'ям (to: \"Alex\"); їхні номери дозволені й без списку дозволених. Підтвердження: дзвінок з агентом спершу питає 1 — розмова, 2 — відхилити."
 }

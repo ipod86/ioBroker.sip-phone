@@ -103,5 +103,10 @@
     "Fallback voice (ioBroker.voice)": "备用语音（ioBroker.voice）",
     "Agent PIN (4 to 12 digits)": "智能体 PIN（4 至 12 位数字）",
     "Asked on the keypad before a call reaches the agent, because a caller number can be faked. Empty = no PIN.": "来电接通智能体之前须用拨号键盘输入，因为来电号码可能被伪造。留空 = 不需要 PIN。",
-    "PIN": "需要 PIN"
+    "PIN": "需要 PIN",
+    "Contacts": "联系人",
+    "Name": "名称",
+    "Number": "号码",
+    "Confirm before the agent": "连接助手前确认",
+    "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "按名称呼叫（to: \"Alex\"）；其号码即使不在允许列表中也被允许。确认：与助手的通话会先询问按 1 通话，按 2 拒绝。"
 }

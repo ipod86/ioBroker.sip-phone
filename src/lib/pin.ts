@@ -150,3 +150,20 @@ export async function askPin(
     }
     return 'wrong';
 }
+
+/**
+ * The agent may not switch off the PIN of the calls it makes (agentPin: false): that is the decision of a person, in
+ * a script or in the settings. Removes the field from a message of the agent instance.
+ *
+ * @param m - The message of sendTo (changed in place)
+ * @param from - obj.from of the message, e.g. system.adapter.pi-agent.0
+ * @param agentInstance - The agent instance of the settings
+ * @returns true when agentPin: false was removed
+ */
+export function keepPinForAgent(m: Record<string, unknown>, from: string | undefined, agentInstance: string): boolean {
+    if (m.agentPin !== false || !agentInstance || String(from || '') !== `system.adapter.${agentInstance}`) {
+        return false;
+    }
+    delete m.agentPin;
+    return true;
+}

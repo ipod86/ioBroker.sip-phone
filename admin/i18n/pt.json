@@ -103,5 +103,10 @@
     "Fallback voice (ioBroker.voice)": "Voz alternativa (ioBroker.voice)",
     "Agent PIN (4 to 12 digits)": "PIN do agente (4 a 12 dígitos)",
     "Asked on the keypad before a call reaches the agent, because a caller number can be faked. Empty = no PIN.": "Pedido no teclado antes de a chamada chegar ao agente, porque o número de quem liga pode ser falsificado. Vazio = sem PIN.",
-    "PIN": "Pedir PIN"
+    "PIN": "Pedir PIN",
+    "Contacts": "Contactos",
+    "Name": "Nome",
+    "Number": "Número",
+    "Confirm before the agent": "Confirmar antes do agente",
+    "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Chamados pelo nome (to: \"Alex\"); os seus números são permitidos mesmo sem a lista de permitidos. Confirmar: uma chamada com o agente pergunta primeiro 1 para falar, 2 para recusar."
 }

@@ -455,6 +455,51 @@
                     "lg": 8,
                     "xl": 8
                 },
+                "contacts": {
+                    "type": "table",
+                    "label": "Contacts",
+                    "help": "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12,
+                    "items": [
+                        {
+                            "type": "text",
+                            "attr": "name",
+                            "title": "Name",
+                            "width": "30%",
+                            "filter": false,
+                            "sort": false,
+                            "default": ""
+                        },
+                        {
+                            "type": "text",
+                            "attr": "number",
+                            "title": "Number",
+                            "width": "30%",
+                            "filter": false,
+                            "sort": false,
+                            "default": ""
+                        },
+                        {
+                            "type": "text",
+                            "attr": "language",
+                            "title": "Language",
+                            "width": "15%",
+                            "default": ""
+                        },
+                        {
+                            "type": "checkbox",
+                            "attr": "confirm",
+                            "title": "Confirm before the agent",
+                            "width": "25%",
+                            "default": true
+                        }
+                    ]
+                },
                 "ringSec": {
                     "type": "number",
                     "label": "Ring time (s)",
