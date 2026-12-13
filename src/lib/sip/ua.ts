@@ -190,7 +190,7 @@ export class SipUA extends EventEmitter {
         this.contactPort = this.localPort;
         this.log.debug(`SIP socket on ${this.localIp}:${this.localPort}, registrar ${this.registrarIp}`);
         this.setStatus('registering');
-        void this.registerLoop(true);
+        this.registerLoop(true).catch((e: Error) => this.log.warn(`Registration: ${e.message}`));
         if (this.opts.keepaliveSec > 0) {
             this.keepaliveTimer = this.timers.setInterval(
                 () => this.sendRaw('\r\n\r\n'),
@@ -260,6 +260,11 @@ export class SipUA extends EventEmitter {
      * (Contact: *), refreshes at 60 % of the granted time, retries with a growing delay after a failure and
      * stops for good when the registrar refuses the password.
      */
+    /** The next registration attempt from a timer */
+    private again(): void {
+        this.registerLoop(false).catch((e: Error) => this.log.warn(`Registration: ${e.message}`));
+    }
+
     async registerLoop(firstRun = false): Promise<void> {
         if (this.stopped) {
             return;
@@ -292,7 +297,7 @@ export class SipUA extends EventEmitter {
                 this.retryDelay = 5000;
                 this.setStatus('registered');
                 const refresh = Math.max(20, Math.floor(this.grantedExpires * 0.6)) * 1000;
-                this.refreshTimer = this.timers.setTimeout(() => void this.registerLoop(false), refresh);
+                this.refreshTimer = this.timers.setTimeout(() => this.again(), refresh);
                 return;
             }
             this.registered = false;
@@ -314,7 +319,7 @@ export class SipUA extends EventEmitter {
             this.registered = false;
             this.setStatus(/timeout/i.test(message) ? 'unreachable' : 'failed', message);
             this.log.warn(`Registration failed (${message}), next attempt in ${Math.round(this.retryDelay / 1000)} s`);
-            this.refreshTimer = this.timers.setTimeout(() => void this.registerLoop(false), this.retryDelay);
+            this.refreshTimer = this.timers.setTimeout(() => this.again(), this.retryDelay);
             this.retryDelay = Math.min(300_000, this.retryDelay * 2);
         }
     }

@@ -194,7 +194,9 @@ export class Call extends EventEmitter {
             }
             if (Date.now() - this.okSince >= TIMEOUT) {
                 this.okText = '';
-                void this.hangup('failed', 'no ACK for the 200 OK');
+                this.hangup('failed', 'no ACK for the 200 OK').catch((e: Error) =>
+                    this.opts.log.debug(`Hangup: ${e.message}`),
+                );
                 return;
             }
             this.ua.sendRaw(this.okText);

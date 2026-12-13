@@ -914,7 +914,7 @@ export class Phone extends EventEmitter {
                 call,
                 this.timers.setTimeout(() => {
                     this.log.info(`Call with ${call.number || 'unknown'} reached the longest call time, hanging up`);
-                    void call.hangup();
+                    call.hangup().catch((e: Error) => this.log.debug(`Hangup: ${e.message}`));
                 }, maxSec * 1000),
             );
         }

@@ -1,8 +1,21 @@
 {
     "common": {
         "name": "sip-phone",
-        "version": "0.1.1",
+        "version": "0.1.2",
         "news": {
+            "0.1.2": {
+                "en": "Translated the last labels that were still in English; background tasks (hang up, registration retry) log their errors",
+                "de": "Letzte noch englische Beschriftungen übersetzt; Hintergrundaufgaben (Auflegen, erneute Anmeldung) protokollieren ihre Fehler",
+                "ru": "Переведены последние подписи, оставшиеся на английском; фоновые задачи (отбой, повторная регистрация) записывают свои ошибки в лог",
+                "pt": "Traduzidas as últimas etiquetas que ainda estavam em inglês; as tarefas em segundo plano (desligar, novo registo) registam os seus erros",
+                "nl": "De laatste labels die nog Engels waren zijn vertaald; achtergrondtaken (ophangen, opnieuw registreren) loggen hun fouten",
+                "fr": "Traduction des derniers libellés encore en anglais ; les tâches de fond (raccrocher, nouvel enregistrement) journalisent leurs erreurs",
+                "it": "Tradotte le ultime etichette ancora in inglese; le attività in background (riagganciare, nuova registrazione) registrano i loro errori",
+                "es": "Traducidas las últimas etiquetas que seguían en inglés; las tareas en segundo plano (colgar, nuevo registro) registran sus errores",
+                "pl": "Przetłumaczono ostatnie etykiety, które były jeszcze po angielsku; zadania w tle (rozłączenie, ponowna rejestracja) zapisują swoje błędy w logu",
+                "uk": "Перекладено останні підписи, що лишалися англійською; фонові завдання (відбій, повторна реєстрація) записують свої помилки в лог",
+                "zh-cn": "翻译了最后仍为英文的标签；后台任务（挂断、重新注册）会记录其错误"
+            },
             "0.1.1": {
                 "en": "Calls to talk with the AI agent (call with agent: true, optionally \"1 to talk, 2 to decline\" first); ask can hand the call over to the agent with a key; contacts: call people by name, greeted by name; the agent cannot switch off the PIN",
                 "de": "Anrufe zum Gespräch mit dem KI-Agenten (call mit agent: true, wahlweise zuerst „1 zum Sprechen, 2 zum Ablehnen“); ask kann den Anruf per Taste an den Agenten übergeben; Kontakte: Anruf per Name, Begrüßung mit Namen; der Agent kann die PIN nicht abschalten",
@@ -186,7 +199,7 @@
             "common": {
                 "name": {
                     "en": "Information",
-                    "de": "Information",
+                    "de": "Informationen",
                     "ru": "Информация",
                     "pt": "Informação",
                     "nl": "Informatie",
