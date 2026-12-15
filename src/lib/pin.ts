@@ -134,21 +134,27 @@ export async function askPin(
     deps: { timers: Timers; say(text: string): Promise<void> },
     o: { pin: string; prompt: string; wrong: string; timeoutMs?: number; pauseMs?: number; onWrong?: () => void },
 ): Promise<'ok' | 'wrong' | 'ended'> {
-    for (let i = 0; i < PIN_TRIES; i++) {
-        const entry = readDigits(call, deps.timers, { timeoutMs: o.timeoutMs ?? 20_000, pauseMs: o.pauseMs });
-        await deps.say(i === 0 ? o.prompt : o.wrong);
-        const given = await entry;
-        if (call.state !== 'connected') {
-            return 'ended';
+    // the digits of the PIN (wrong tries too) stay out of call.dtmf and the states
+    call.secretDigits = true;
+    try {
+        for (let i = 0; i < PIN_TRIES; i++) {
+            const entry = readDigits(call, deps.timers, { timeoutMs: o.timeoutMs ?? 20_000, pauseMs: o.pauseMs });
+            await deps.say(i === 0 ? o.prompt : o.wrong);
+            const given = await entry;
+            if (call.state !== 'connected') {
+                return 'ended';
+            }
+            if (samePin(given, o.pin)) {
+                return 'ok';
+            }
+            if (given) {
+                o.onWrong?.(); // only typed PINs count for the lock, not a try without digits
+            }
         }
-        if (samePin(given, o.pin)) {
-            return 'ok';
-        }
-        if (given) {
-            o.onWrong?.(); // only typed PINs count for the lock, not a try without digits
-        }
+        return 'wrong';
+    } finally {
+        call.secretDigits = false;
     }
-    return 'wrong';
 }
 
 /**

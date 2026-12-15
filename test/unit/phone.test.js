@@ -308,6 +308,17 @@ describe('Phone against a mock FRITZ!Box', function () {
         assert.equal((await phone.call({ to: '**620', text: 'x' })).reason, 'BUSY');
         await running;
     });
+
+    it('one call at a time also when two start while the speech is made', async () => {
+        phone.audio = { load: () => new Promise(r => setTimeout(() => r(tone(440, 300)), 200)) };
+        const [a, b] = await Promise.all([
+            phone.call({ to: '**610', text: 'eins' }),
+            phone.call({ to: '**620', text: 'zwei' }),
+        ]);
+        assert.equal(reg.state.invites.length, 1);
+        assert.equal(b.reason, 'BUSY');
+        assert.equal(a.error, undefined);
+    });
 });
 
 describe('help', () => {

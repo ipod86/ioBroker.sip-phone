@@ -114,15 +114,15 @@ allow list, emergency numbers never. The language of the row is the language of 
 - Without it the conversation starts right after the text (`{ok, agent: true, …}`).
 - The agent PIN is asked first (`agentPin: false` skips it in a script; sent by the AI agent itself it is ignored
   with a warning — the agent cannot switch off the PIN); the agent knows the text and the name of the contact.
-- A known person is greeted by name and the time of day ("Guten Abend, Alex, hier ist ioBroker."), the agent greets
-  with the name ("Alex, was kann ich für dich tun?") and addresses the person by name now and then. A caller whose
+- A known person is greeted by name and the time of day ("Good evening, Alex, this is ioBroker."), the agent greets
+  with the name ("Alex, what can I do for you?") and addresses the person by name now and then. A caller whose
   number is in the contacts is known by name too — after the PIN, the number alone can be faked.
 
 ```js
 sendTo('sip-phone.0', 'call', {
     to: 'Alex',
     agent: true,
-    text: 'Guten Abend, hier ist der Tagesbericht von ioBroker.',
+    text: 'Good evening, here is the daily report of ioBroker.',
 });
 ```
 
@@ -150,12 +150,10 @@ on({ id: 'zigbee.0.cellar_leak.detected', val: true, change: 'ne' }, async () =>
         'ask',
         {
             to: ['0171…', '**610'], // one after another until someone confirms
-            text:
-                'Achtung! Wasseralarm im Keller. Drücke die 1, um den Alarm zu bestätigen, ' +
-                'oder die 9 für den Assistenten.',
+            text: 'Attention! Water alarm in the cellar. Press 1 to confirm the alarm, or 9 for the assistant.',
             answers: { 1: 'confirmed', 9: 'agent' },
             agent: '9', // 9: talk to pi-agent about the alarm (after the agent PIN)
-            language: 'de',
+            language: 'en',
             repeat: 3,
             timeoutSec: 45,
         },
@@ -170,7 +168,7 @@ on({ id: 'zigbee.0.cellar_leak.detected', val: true, change: 'ne' }, async () =>
 ### Example: just say something
 
 ```js
-sendTo('sip-phone.0', 'call', { to: '**9', text: 'Das Essen ist fertig!' }); // **9 rings all phones
+sendTo('sip-phone.0', 'call', { to: '**9', text: 'Dinner is ready!' }); // **9 rings all phones
 ```
 
 ## States
@@ -203,6 +201,16 @@ other than the registrar is ignored.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+
+### 0.1.3 (2026-12-15)
+
+- (@sadam6752-tech) The digits of the agent PIN (wrong tries too) no longer appear in `call.dtmf`
+- (@sadam6752-tech) Connection type `cloud`: speech output and recognition can use OpenRouter or OpenAI (optional)
+- (@sadam6752-tech) A second call can no longer start while the speech of the first one is made
+- (@sadam6752-tech) A failed start (registrar name not found, no route at boot, port in use) is tried again every minute
+- (@sadam6752-tech) Stop time 4 s, so hang-up and de-registration finish; `info.connection` is set to false on stop
+- (@sadam6752-tech) The speech test of the settings answers only admin and sends a stored key only to the saved server address
+- (@sadam6752-tech) README examples in English
 
 ### 0.1.2 (2026-12-13)
 

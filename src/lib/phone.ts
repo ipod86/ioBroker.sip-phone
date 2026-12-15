@@ -478,6 +478,11 @@ export class Phone extends EventEmitter {
                 return { error: (e as Error).message, reason: 'BAD_REQUEST' };
             }
         }
+        // checked again: another call may have started while the speech was made
+        const busy = this.refuse(number);
+        if (busy) {
+            return busy;
+        }
         if (!this.limit.take()) {
             return this.hourlyLimit();
         }
@@ -549,6 +554,11 @@ export class Phone extends EventEmitter {
             });
         } catch (e) {
             return { error: (e as Error).message, reason: 'BAD_REQUEST' };
+        }
+        // checked again: another call may have started while the speech was made
+        const busy = this.refuse(number);
+        if (busy) {
+            return busy;
         }
         if (!this.limit.take()) {
             return this.hourlyLimit();

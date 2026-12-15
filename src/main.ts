@@ -52,6 +52,8 @@ import type { Timers } from './lib/types';
 
 /** After this long a call or ask answers {ok, pending} and goes on in the background (catalog rule 9) */
 const PENDING_AFTER_MS = 15_000;
+/** Next try after a failed start */
+const START_RETRY_MS = 60_000;
 
 type Answer = Record<string, unknown>;
 
@@ -69,6 +71,8 @@ class SipPhone extends utils.Adapter {
     private idleTimer: ioBroker.Timeout | undefined = undefined;
     /** Text or file written to call.say / call.play without a call: used by the next call.dial */
     private pending = { text: '', file: '', until: 0 };
+    private startTimer: ioBroker.Timeout | undefined = undefined;
+    private startError = '';
     private readyDone: () => void = () => undefined;
     private readonly ready = new Promise<void>(resolve => (this.readyDone = resolve));
     /** Speech already synthesized: an alarm says the same text again and again */
@@ -168,11 +172,7 @@ class SipPhone extends utils.Adapter {
             phone.on('call', (call: Call) => void this.background(this.onCall(call)));
             phone.on('history', h => void this.background(this.setState('history.lastCalls', JSON.stringify(h), true)));
             await this.subscribeStatesAsync('call.*');
-            await phone.start();
-            void this.background(this.registerPort(phone.ua.localPort));
-            this.log.info(
-                `SIP phone ${c.username} on ${phone.ua.localIp}:${phone.ua.localPort}, registrar ${c.registrar}`,
-            );
+            await this.startPhone(phone, true);
         } catch (e) {
             const message = (e as Error).message;
             this.log.error(`Start failed: ${message}`);
@@ -557,6 +557,15 @@ class SipPhone extends utils.Adapter {
             let what: string;
             if (provider === 'openrouter' || provider === 'openai') {
                 const model = str(c.ttsModel) || DEFAULT_MODEL[provider];
+                // a stored key (central store, system AI settings) goes only to the saved server address, never to
+                // an address that came with the message
+                if (
+                    provider === 'openai' &&
+                    keySourceOf(c.ttsKeySource) !== 'adapter' &&
+                    str(c.ttsUrl) !== String(this.config.ttsUrl || '').trim()
+                ) {
+                    return { error: 'Save the server address first: a stored key is sent only to the saved address' };
+                }
                 const apiKey = await this.ttsApiKey(provider, c);
                 pcm = await serverSynthesize(
                     { provider, url: str(c.ttsUrl), apiKey: apiKey || undefined, model, voice: str(c.ttsServerVoice) },
@@ -756,7 +765,12 @@ class SipPhone extends utils.Adapter {
             return;
         }
         if (obj.command === 'testSpeech') {
-            answer(await this.testSpeech(m));
+            // a button of the settings: only admin may use it, it can read stored keys
+            answer(
+                String(obj.from || '').startsWith('system.adapter.admin.')
+                    ? await this.testSpeech(m)
+                    : { error: 'testSpeech is a button of the settings in admin' },
+            );
             return;
         }
         if (obj.command === 'getTtsModels' || obj.command === 'getSttModels' || obj.command === 'getVoices') {
@@ -866,19 +880,64 @@ class SipPhone extends utils.Adapter {
         return pending;
     }
 
+    /**
+     * Opens the SIP socket and registers. A start that fails (name of the registrar not found, no route yet at boot,
+     * port in use) is tried again every minute; failed registrations are retried by the phone itself.
+     *
+     * @param phone - The phone of this run
+     * @param first - The first try: an error is logged as error, later tries only when the reason changes
+     */
+    private async startPhone(phone: Phone, first: boolean): Promise<void> {
+        if (this.phone !== phone) {
+            return; // stopping
+        }
+        try {
+            await phone.start();
+        } catch (e) {
+            const message = (e as Error).message;
+            if (first) {
+                this.log.error(`Start failed: ${message} — trying again every minute`);
+            } else if (message !== this.startError) {
+                this.log.warn(`Start failed again: ${message}`);
+            }
+            this.startError = message;
+            await this.setState('info.status', 'failed', true);
+            await this.setState('info.lastError', message, true);
+            this.startTimer = this.setTimeout(() => {
+                this.startTimer = undefined;
+                void this.background(this.startPhone(phone, false));
+            }, START_RETRY_MS);
+            return;
+        }
+        this.startError = '';
+        void this.background(this.registerPort(phone.ua.localPort));
+        this.log.info(
+            `SIP phone ${this.config.username} on ${phone.ua.localIp}:${phone.ua.localPort}, registrar ${this.config.registrar}`,
+        );
+    }
+
     private onUnload(callback: () => void): void {
         try {
             this.clearInterval(this.durationTimer);
             this.clearTimeout(this.idleTimer);
+            this.clearTimeout(this.startTimer);
             const phone = this.phone;
             this.phone = null;
+            const done = (): void => {
+                // whatever the stop did, the instance is no longer connected
+                this.setState('info.connection', false, true)
+                    .catch(() => undefined)
+                    .finally(() => callback());
+            };
             if (phone) {
                 phone
                     .stop()
                     .catch(() => undefined)
-                    .finally(() => callback());
+                    .finally(done);
                 return;
             }
+            done();
+            return;
         } catch {
             // ends below
         }

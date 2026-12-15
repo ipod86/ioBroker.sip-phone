@@ -74,8 +74,10 @@ export class Call extends EventEmitter {
     readonly startedAt = Date.now();
     connectedAt = 0;
     endedAt = 0;
-    /** Digits received in this call */
+    /** Digits received in this call, without the digits of a PIN entry */
     dtmf = '';
+    /** While true (a PIN is typed) the digits still reach the listeners but are not kept in dtmf */
+    secretDigits = false;
     private inviteBranch = '';
     private inviteCseq = 0;
     private inviteUri = '';
@@ -535,7 +537,9 @@ export class Call extends EventEmitter {
     }
 
     private onDigit(digit: string): void {
-        this.dtmf += digit;
+        if (!this.secretDigits) {
+            this.dtmf += digit;
+        }
         this.emit('dtmf', digit);
     }
 

@@ -176,13 +176,20 @@ export class SipUA extends EventEmitter {
         this.localIp = this.opts.localAddress || (await this.routeAddress(this.registrarIp));
         const sock = dgram.createSocket('udp4');
         this.socket = sock;
-        await new Promise<void>((resolve, reject) => {
-            sock.once('error', reject);
-            sock.bind(this.opts.localPort || 0, this.localIp, () => {
-                sock.removeListener('error', reject);
-                resolve();
+        try {
+            await new Promise<void>((resolve, reject) => {
+                sock.once('error', reject);
+                sock.bind(this.opts.localPort || 0, this.localIp, () => {
+                    sock.removeListener('error', reject);
+                    resolve();
+                });
             });
-        });
+        } catch (e) {
+            // port in use or address gone: close the socket, a later start makes a new one
+            this.socket = null;
+            sock.close();
+            throw e;
+        }
         sock.on('error', e => this.log.warn(`SIP socket: ${e.message}`));
         sock.on('message', (buf, rinfo) => this.onDatagram(buf, rinfo));
         this.localPort = sock.address().port;

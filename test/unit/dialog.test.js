@@ -357,6 +357,29 @@ describe('agent PIN', () => {
         assert.equal(withPin.agentPin, true);
     });
 
+    it('keeps the digits of the PIN, wrong tries too, out of call.dtmf', async () => {
+        const { Call } = require('../../build/lib/call');
+        const call = new EventEmitter();
+        call.state = 'connected';
+        call.dtmf = '';
+        call.secretDigits = false;
+        const press = digits => [...digits].forEach(d => Call.prototype.onDigit.call(call, d));
+        const typed = ['1234#', '4711#'];
+        let n = 0;
+        const say = async () => {
+            const entry = typed[n++];
+            if (entry !== undefined) {
+                setImmediate(() => press(entry));
+            }
+        };
+        press('9');
+        const r = await askPin(call, { timers, say }, { pin: '4711', prompt: 'p', wrong: 'w', pauseMs: 30 });
+        assert.equal(r, 'ok');
+        press('2');
+        assert.equal(call.dtmf, '92');
+        assert.equal(call.secretDigits, false);
+    });
+
     it('takes only 4 to 12 digits', () => {
         assert.equal(pinOf(''), '');
         assert.equal(pinOf(' 4711 '), '4711');
