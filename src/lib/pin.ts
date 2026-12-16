@@ -97,7 +97,7 @@ export function readDigits(call: Call, timers: Timers, o: { timeoutMs: number; p
             timers.clearTimeout(timer);
             resolve(digits);
         };
-        const wait = (ms: number): void => {
+        const restartTimer = (ms: number): void => {
             timers.clearTimeout(timer);
             timer = timers.setTimeout(finish, ms);
         };
@@ -111,16 +111,16 @@ export function readDigits(call: Call, timers: Timers, o: { timeoutMs: number; p
             }
             if (d === '*') {
                 digits = ''; // start again
-                wait(o.timeoutMs);
+                restartTimer(o.timeoutMs);
                 return;
             }
             digits = (digits + d).slice(-20);
-            wait(o.pauseMs ?? DIGIT_PAUSE_MS);
+            restartTimer(o.pauseMs ?? DIGIT_PAUSE_MS);
         };
         handlers.end = finish;
         call.on('dtmf', handlers.digit);
         call.on('end', handlers.end);
-        wait(o.timeoutMs);
+        restartTimer(o.timeoutMs);
     });
 }
 

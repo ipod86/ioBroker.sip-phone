@@ -23,7 +23,7 @@ authentication) and:
   confirms — a voice alarm with escalation;
 - accepts a spoken answer as well ("ja" instead of pressing 1);
 - takes incoming calls by rules per caller number: the caller talks with the AI agent
-  [ioBroker.pi-agent](https://github.com/sadam6752-tech/ioBroker.pi-agent) ("Wie warm ist es im Wohnzimmer?"), or
+  [ioBroker.pi-agent](https://github.com/sadam6752-tech/ioBroker.pi-agent) ("How warm is it in the living room?"), or
   the call is left to the other phones;
 - sends digits into a call (e.g. to open a door at an intercom);
 - describes itself to AI agents (`help`) and takes part in the shared `phone.*` commands of ioBroker.assistant.
@@ -202,6 +202,13 @@ other than the registrar is ignored.
     ### **WORK IN PROGRESS**
 -->
 
+### 0.1.4 (2026-12-16)
+
+- (@sadam6752-tech) The digits of the agent PIN stay out of `call.dtmf` also right before the prompt and after the last try
+- (@sadam6752-tech) Every audio source is limited to 20 MB: also `iobfile://`, data URL and base64; a download stops at the limit
+- (@sadam6752-tech) Needs admin 8 (the central credential store of the settings)
+- (@sadam6752-tech) README and the help for AI agents in English only
+
 ### 0.1.3 (2026-12-15)
 
 - (@sadam6752-tech) The digits of the agent PIN (wrong tries too) no longer appear in `call.dtmf`
@@ -234,9 +241,7 @@ other than the registrar is ignored.
 - (@sadam6752-tech) Fallback voice of ioBroker.voice per language
 - (@sadam6752-tech) Agent PIN on the keypad before an incoming call reaches the agent
 
-### 0.0.1 (2026-12-11)
-
-- (@sadam6752-tech) First version: registers as an IP phone at the FRITZ!Box, calls numbers, speaks a text (TTS of ioBroker.voice) or plays audio, asks for a confirmation digit with escalation over several numbers
+Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 
 ## License
 

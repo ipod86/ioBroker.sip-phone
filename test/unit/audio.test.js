@@ -99,3 +99,59 @@ describe('PCM', () => {
         assert.ok(Math.max(...pcm) > 1000);
     });
 });
+
+describe('audio files', () => {
+    const http = require('node:http');
+    const { readMedia, MAX_FILE } = require('../../build/lib/media');
+    const host = big => ({
+        sendTo: async () => null,
+        readFile: async () => Buffer.alloc(big ? MAX_FILE + 1 : 10),
+    });
+
+    it('refuses base64 and data URLs over 20 MB without decoding them', async () => {
+        const b64 = 'A'.repeat(Math.ceil(((MAX_FILE + 1) * 4) / 3) + 4);
+        await assert.rejects(readMedia(host(false), b64), /larger than 20 MB/);
+        await assert.rejects(readMedia(host(false), `data:audio/wav;base64,${b64}`), /larger than 20 MB/);
+        assert.equal((await readMedia(host(false), `data:audio/wav;base64,${'AAAA'.repeat(10)}`)).length, 30);
+    });
+
+    it('refuses an iobfile over 20 MB', async () => {
+        await assert.rejects(readMedia(host(true), 'iobfile://sip-phone.admin/a.mp3'), /larger than 20 MB/);
+        assert.equal((await readMedia(host(false), 'iobfile://sip-phone.admin/a.mp3')).length, 10);
+    });
+
+    it('stops a download at 20 MB, with and without Content-Length', async () => {
+        const server = http.createServer((req, res) => {
+            if (req.url === '/small') {
+                res.end(Buffer.alloc(100));
+                return;
+            }
+            if (req.url === '/announced') {
+                res.writeHead(200, { 'content-length': String(MAX_FILE + 1) });
+                res.end(); // the length alone is refused
+                return;
+            }
+            // chunked, no length: endless until the client stops
+            res.writeHead(200);
+            const chunk = Buffer.alloc(1024 * 1024);
+            const write = () => {
+                while (res.write(chunk)) {
+                    /* fill the buffer */
+                }
+                res.once('drain', write);
+            };
+            res.on('close', () => res.removeAllListeners('drain'));
+            write();
+        });
+        await new Promise(r => server.listen(0, '127.0.0.1', r));
+        const base = `http://127.0.0.1:${server.address().port}`;
+        try {
+            assert.equal((await readMedia(host(false), `${base}/small`)).length, 100);
+            await assert.rejects(readMedia(host(false), `${base}/announced`), /larger than 20 MB/);
+            await assert.rejects(readMedia(host(false), `${base}/endless`), /larger than 20 MB/);
+        } finally {
+            server.closeAllConnections();
+            server.close();
+        }
+    });
+});

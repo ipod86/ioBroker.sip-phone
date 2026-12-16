@@ -392,6 +392,8 @@ class SipPhone extends utils.Adapter {
             await call.hangup();
             return false;
         }
+        // digits of the PIN stay out of call.dtmf from now on, also those typed before the prompt starts
+        call.secretDigits = true;
         await new Promise<void>(resolve => timers.setTimeout(() => resolve(), 300)); // the handset comes to the ear
         const result = await askPin(
             call,
@@ -410,6 +412,8 @@ class SipPhone extends utils.Adapter {
             this.log.info(`PIN of ${who} accepted`);
             return true;
         }
+        // a call that did not pass keeps its digits secret until it ends: a late try is a PIN too
+        call.secretDigits = true;
         if (result === 'wrong') {
             this.log.warn(`Call of ${who}: the PIN was wrong ${PIN_TRIES} times, hanging up`);
             return bye(phrases.pinLocked);
