@@ -8,6 +8,7 @@ import { RATE } from './audio/pcm';
 import { Vad, type VadOptions } from './audio/vad';
 import type { Call } from './call';
 import type { Timers } from './types';
+import type { SpeechProvider } from './tts-server';
 
 export type Heard =
     { kind: 'phrase'; pcm: Int16Array } | { kind: 'digit'; digit: string } | { kind: 'silence' } | { kind: 'ended' };
@@ -223,6 +224,37 @@ export function withFallback(primary: Transcriber, fallback: Transcriber, onFail
                 onFail(e as Error);
                 return fallback.transcribe(pcm, language);
             }
+        },
+    };
+}
+
+/** The language code a route is chosen by: "de-DE" and "de_DE" are "de" */
+export function languageKey(language?: string): string {
+    return String(language || '')
+        .trim()
+        .toLowerCase()
+        .split(/[-_]/)[0];
+}
+
+/**
+ * Speech recognition chosen by the language of the call: one model is rarely good in every language (Canary of
+ * ioBroker.voice for Russian, Whisper for German). A language without a route uses the default.
+ *
+ * @param routes language code → speech recognition
+ * @param fallback the speech recognition of every other language
+ * @param onChoose told which route answers a language (for the debug log)
+ */
+export function byLanguage(
+    routes: Map<string, Transcriber>,
+    fallback: Transcriber,
+    onChoose?: (language: string, routed: boolean) => void,
+): Transcriber {
+    return {
+        transcribe(pcm, language) {
+            const key = languageKey(language);
+            const route = routes.get(key);
+            onChoose?.(key, !!route);
+            return (route || fallback).transcribe(pcm, language);
         },
     };
 }
@@ -454,4 +486,36 @@ export function introFor(language: string, name?: string, hour?: number): string
 export function greetingFor(language: string, name?: string): string {
     const p = phrasesFor(language);
     return name ? p.greetingNamed.replace('{name}', name) : p.greeting;
+}
+
+/** The speech recognition a language of the table "Voices per language" chooses */
+export interface SttRow {
+    language: string;
+    provider: SpeechProvider;
+}
+
+/**
+ * The speech recognition per language from the table "Voices per language" (column stt): rows with a language code
+ * and a provider; empty = the speech recognition of the settings. The first row of a language wins.
+ *
+ * @param rows native.ttsVoices
+ */
+export function sttRowsOf(rows: unknown): SttRow[] {
+    if (!Array.isArray(rows)) {
+        return [];
+    }
+    const seen = new Set<string>();
+    const out: SttRow[] = [];
+    for (const r of rows as Array<Record<string, unknown>>) {
+        const language = languageKey(typeof r?.language === 'string' ? r.language : '');
+        const provider = typeof r?.stt === 'string' ? r.stt : '';
+        if (!language || seen.has(language)) {
+            continue;
+        }
+        seen.add(language); // a row without stt still takes the language: the speech recognition of the settings
+        if (provider === 'voice' || provider === 'openrouter' || provider === 'openai') {
+            out.push({ language, provider });
+        }
+    }
+    return out;
 }

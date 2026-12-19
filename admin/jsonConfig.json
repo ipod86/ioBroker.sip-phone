@@ -746,7 +746,7 @@
                     "lg": 4,
                     "xl": 4,
                     "newLine": true,
-                    "hidden": "!(data.sttProvider === 'voice' || data.sttFallback === 'voice') && data.sttProvider"
+                    "hidden": "!(data.sttProvider === 'voice' || data.sttFallback === 'voice' || (data.ttsVoices || []).some(r => r && r.stt === 'voice')) && data.sttProvider"
                 },
                 "sttOpenrouterModel": {
                     "type": "autocompleteSendTo",
@@ -756,7 +756,7 @@
                     "label": "OpenRouter model (empty = openai/whisper-large-v3-turbo)",
                     "help": "OpenRouter uses the key of the tab Audio (key source).",
                     "newLine": true,
-                    "hidden": "!(data.sttProvider === 'openrouter' || data.sttFallback === 'openrouter')",
+                    "hidden": "!(data.sttProvider === 'openrouter' || data.sttFallback === 'openrouter' || (data.ttsVoices || []).some(r => r && r.stt === 'openrouter'))",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -768,7 +768,7 @@
                     "label": "Server address (empty = api.openai.com)",
                     "help": "e.g. http://192.168.1.10:8000/v1",
                     "newLine": true,
-                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai') && !(!data.sttProvider && data.sttUrl)",
+                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai' || (data.ttsVoices || []).some(r => r && r.stt === 'openai')) && !(!data.sttProvider && data.sttUrl)",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -778,7 +778,7 @@
                 "sttApiKey": {
                     "type": "password",
                     "label": "API key",
-                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai') && !(!data.sttProvider && data.sttUrl)",
+                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai' || (data.ttsVoices || []).some(r => r && r.stt === 'openai')) && !(!data.sttProvider && data.sttUrl)",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -795,7 +795,7 @@
                     ],
                     "freeSolo": true,
                     "label": "Model of the server (empty = whisper-1)",
-                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai') && !(!data.sttProvider && data.sttUrl)",
+                    "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai' || (data.ttsVoices || []).some(r => r && r.stt === 'openai')) && !(!data.sttProvider && data.sttUrl)",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -840,7 +840,7 @@
                 "ttsVoices": {
                     "type": "table",
                     "label": "Voices per language",
-                    "help": "The agent answers in the language of the caller; this voice speaks it. Without a row: the voice of the tab Audio. The model (server only) replaces the model of the tab Audio for this language. The fallback voice speaks this language when the server fails (empty = the voice of the tab Audio). With the gender the agent speaks about itself in the matching form (female: “I switched it off” as in Russian “выключила”).",
+                    "help": "The agent answers in the language of the caller; this voice speaks it. Without a row: the voice of the tab Audio. The model (server only) replaces the model of the tab Audio for this language. The fallback voice speaks this language when the server fails (empty = the voice of the tab Audio). With the gender the agent speaks about itself in the matching form (female: “I switched it off” as in Russian “выключила”). Speech recognition: the one that understands this language best (e.g. ioBroker.voice with Canary for Russian, the Whisper server for German), with the instance, server or model set above; empty = the speech recognition above. The fallback above is used as well.",
                     "newLine": true,
                     "xs": 12,
                     "sm": 12,
@@ -859,7 +859,7 @@
                             "type": "autocompleteSendTo",
                             "attr": "voice",
                             "title": "Voice",
-                            "width": "24%",
+                            "width": "20%",
                             "command": "getVoices",
                             "jsonData": "{\"provider\":\"${globalData.ttsProvider}\",\"model\":\"${data.model || globalData.ttsModel}\",\"language\":\"${data.language}\",\"instance\":\"${globalData.ttsInstance}\"}",
                             "alsoDependsOn": [
@@ -873,7 +873,7 @@
                             "type": "autocompleteSendTo",
                             "attr": "model",
                             "title": "Model (server only)",
-                            "width": "26%",
+                            "width": "20%",
                             "command": "getTtsModels",
                             "jsonData": "{\"provider\":\"${globalData.ttsProvider}\"}",
                             "freeSolo": true,
@@ -883,7 +883,7 @@
                             "type": "autocompleteSendTo",
                             "attr": "fallbackVoice",
                             "title": "Fallback voice (ioBroker.voice)",
-                            "width": "28%",
+                            "width": "22%",
                             "command": "getVoices",
                             "jsonData": "{\"provider\":\"voice\",\"language\":\"${data.language}\",\"instance\":\"${globalData.ttsInstance}\"}",
                             "alsoDependsOn": [
@@ -897,7 +897,7 @@
                             "type": "select",
                             "attr": "gender",
                             "title": "Gender of the voice",
-                            "width": "14%",
+                            "width": "12%",
                             "default": "",
                             "options": [
                                 {
@@ -911,6 +911,31 @@
                                 {
                                     "label": "male",
                                     "value": "male"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "select",
+                            "attr": "stt",
+                            "title": "Speech recognition",
+                            "width": "18%",
+                            "default": "",
+                            "options": [
+                                {
+                                    "label": "as above",
+                                    "value": ""
+                                },
+                                {
+                                    "label": "ioBroker.voice (local)",
+                                    "value": "voice"
+                                },
+                                {
+                                    "label": "OpenRouter",
+                                    "value": "openrouter"
+                                },
+                                {
+                                    "label": "OpenAI or a compatible server",
+                                    "value": "openai"
                                 }
                             ]
                         }

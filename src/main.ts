@@ -26,6 +26,8 @@ import {
     httpTranscriber,
     serverSttModels,
     voiceTranscriber,
+    byLanguage,
+    sttRowsOf,
     type Transcriber,
 } from './lib/speech';
 import { helpAnswer } from './lib/help';
@@ -197,60 +199,103 @@ class SipPhone extends utils.Adapter {
         }
     }
 
-    /** Speech recognition: an OpenAI compatible server when its URL is set, else ioBroker.voice */
+    /**
+     * Speech recognition: by the language of the call when its row of the table "Voices per language" chooses one,
+     * else the one of the settings; each with the fallback of the settings.
+     */
     private transcriber(): Transcriber {
-        const primary = this.sttProvider();
         const fallback = String(this.config.sttFallback || 'none');
-        const first = this.transcriberOf(primary);
-        if (fallback !== 'voice' && fallback !== 'openrouter' && fallback !== 'openai') {
-            return first;
+        const withSecond = (first: Transcriber, firstTarget: SttTarget): Transcriber => {
+            if (fallback !== 'voice' && fallback !== 'openrouter' && fallback !== 'openai') {
+                return first;
+            }
+            const second = this.sttTarget(fallback);
+            if (this.sttName(second) === this.sttName(firstTarget)) {
+                return first; // the same recognition twice would only fail twice
+            }
+            return withFallback(first, this.transcriberOf(second), e =>
+                this.log.warn(
+                    `Speech recognition of ${this.sttName(firstTarget)} failed, using ${this.sttName(second)}: ${e.message}`,
+                ),
+            );
+        };
+        const main = this.sttTarget(this.sttProvider());
+        const byDefault = withSecond(this.transcriberOf(main), main);
+        const rows = sttRowsOf(this.config.ttsVoices);
+        if (!rows.length) {
+            return byDefault;
         }
-        if (fallback === primary) {
-            return first;
+        const routes = new Map<string, Transcriber>();
+        const names = new Map<string, string>();
+        for (const row of rows) {
+            const target = this.sttTarget(row.provider);
+            routes.set(row.language, withSecond(this.transcriberOf(target), target));
+            names.set(row.language, this.sttName(target));
         }
-        const second = this.transcriberOf(fallback);
-        return withFallback(first, second, e =>
-            this.log.warn(
-                `Speech recognition of ${this.sttName(primary)} failed, using ${this.sttName(fallback)}: ${e.message}`,
+        return byLanguage(routes, byDefault, (language, routed) =>
+            this.log.debug(
+                `Speech recognition for "${language || 'no language'}": ${routed ? names.get(language) : this.sttName(main)}`,
             ),
         );
     }
 
+    /**
+     * Where one speech recognition goes: the instance, server and model of the settings.
+     *
+     * @param provider ioBroker.voice, OpenRouter or a server with the OpenAI API
+     */
+    private sttTarget(provider: SpeechProvider): SttTarget {
+        const c = this.config;
+        if (provider === 'voice') {
+            return { provider, instance: String(c.sttInstance || 'voice.0') };
+        }
+        if (provider === 'openrouter') {
+            return {
+                provider,
+                model: String(c.sttOpenrouterModel || '').trim() || DEFAULT_STT_MODEL.openrouter,
+            };
+        }
+        return {
+            provider,
+            url: String(c.sttUrl || '').trim() || OPENAI_URL,
+            model: String(c.sttModel || '').trim() || DEFAULT_STT_MODEL.openai,
+        };
+    }
+
     /** Name of a speech recognition for the log */
-    private sttName(p: SpeechProvider): string {
-        return p === 'voice'
-            ? String(this.config.sttInstance || 'voice.0')
-            : p === 'openrouter'
-              ? 'OpenRouter'
-              : 'the server';
+    private sttName(t: SttTarget): string {
+        if (t.provider === 'voice') {
+            return t.instance || 'voice.0';
+        }
+        return t.provider === 'openrouter' ? `OpenRouter (${t.model})` : `${t.url} (${t.model})`;
     }
 
     /**
-     * One speech recognition: ioBroker.voice, OpenRouter (key of the tab Audio) or a server with the OpenAI API.
+     * One speech recognition: ioBroker.voice, OpenRouter (key of the tab Audio) or a server with the OpenAI API
+     * (the API key of the settings).
      *
-     * @param p which one
+     * @param t where it goes
      */
-    private transcriberOf(p: SpeechProvider): Transcriber {
-        if (p === 'voice') {
+    private transcriberOf(t: SttTarget): Transcriber {
+        if (t.provider === 'voice') {
             return voiceTranscriber(
                 (i, command, message, opts) => this.sendToAsync(i, command, message as ioBroker.MessagePayload, opts),
-                String(this.config.sttInstance || 'voice.0'),
+                t.instance || 'voice.0',
             );
         }
-        if (p === 'openrouter') {
-            const model = String(this.config.sttOpenrouterModel || '').trim() || DEFAULT_STT_MODEL.openrouter;
+        if (t.provider === 'openrouter') {
             return {
                 transcribe: async (pcm, language) =>
                     httpTranscriber(OPENROUTER_URL, {
                         apiKey: (await this.ttsApiKey('openrouter')) || undefined,
-                        model,
+                        model: t.model,
                         headers: { 'X-Title': 'ioBroker.sip-phone' },
                     }).transcribe(pcm, language),
             };
         }
-        return httpTranscriber(String(this.config.sttUrl || '').trim() || OPENAI_URL, {
+        return httpTranscriber(t.url || OPENAI_URL, {
             apiKey: String(this.config.sttApiKey || '').trim() || undefined,
-            model: String(this.config.sttModel || '').trim() || DEFAULT_STT_MODEL.openai,
+            model: t.model,
         });
     }
 
@@ -997,4 +1042,14 @@ if (require.main !== module) {
 } else {
     // otherwise start the instance directly
     (() => new SipPhone())();
+}
+
+/** Where one speech recognition goes */
+interface SttTarget {
+    provider: SpeechProvider;
+    /** ioBroker.voice instance */
+    instance?: string;
+    /** Server address (OpenAI API) */
+    url?: string;
+    model?: string;
 }

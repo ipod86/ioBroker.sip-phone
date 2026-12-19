@@ -323,6 +323,60 @@ describe('fallback speech recognition', () => {
     });
 });
 
+describe('speech recognition per language', () => {
+    const { byLanguage, sttRowsOf, languageKey } = require('../../build/lib/speech');
+    const named = name => ({ transcribe: async (pcm, language) => `${name}:${language}` });
+
+    it('chooses the route by the language of the call, others take the default', async () => {
+        const chosen = [];
+        const t = byLanguage(
+            new Map([
+                ['ru', named('canary')],
+                ['de', named('whisper')],
+            ]),
+            named('default'),
+            (language, routed) => chosen.push(`${language}=${routed}`),
+        );
+        const pcm = new Int16Array(10);
+        assert.equal(await t.transcribe(pcm, 'ru'), 'canary:ru');
+        assert.equal(await t.transcribe(pcm, 'de-DE'), 'whisper:de-DE');
+        assert.equal(await t.transcribe(pcm, 'en'), 'default:en');
+        assert.equal(await t.transcribe(pcm, undefined), 'default:undefined');
+        assert.deepEqual(chosen, ['ru=true', 'de=true', 'en=false', '=false']);
+    });
+
+    it('a failing route uses the fallback of the settings', async () => {
+        const failed = [];
+        const bad = { transcribe: async () => Promise.reject(new Error('down')) };
+        const t = byLanguage(
+            new Map([['ru', withFallback(bad, named('whisper'), e => failed.push(e.message))]]),
+            named('default'),
+        );
+        assert.equal(await t.transcribe(new Int16Array(10), 'ru'), 'whisper:ru');
+        assert.deepEqual(failed, ['down']);
+    });
+
+    it('takes the speech recognition of the voices table, empty = the settings, first row of a language wins', () => {
+        assert.deepEqual(sttRowsOf(undefined), []);
+        assert.deepEqual(
+            sttRowsOf([
+                { language: ' RU ', voice: 'nadine', stt: 'voice' },
+                { language: 'de_DE', voice: 'tabitha', stt: 'openai' },
+                { language: 'ru', stt: 'openai' },
+                { language: 'en', voice: 'sabrina', stt: '' },
+                { language: '', stt: 'voice' },
+                { language: 'fr', stt: 'magic' },
+                { language: 'it' },
+            ]),
+            [
+                { language: 'ru', provider: 'voice' },
+                { language: 'de', provider: 'openai' },
+            ],
+        );
+        assert.equal(languageKey('zh-CN'), 'zh');
+    });
+});
+
 describe('agent PIN', () => {
     const { EventEmitter } = require('node:events');
     const { askPin, pinOf, PinGuard, LOCK_MS, keepPinForAgent } = require('../../build/lib/pin');
