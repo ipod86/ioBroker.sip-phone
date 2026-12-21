@@ -235,6 +235,8 @@ other than the registrar is ignored.
 - (@sadam6752-tech) Contacts: people are called by name (`to: 'Alex'`), their numbers are allowed; new command `getContacts`
 - (@sadam6752-tech) The agent greets and addresses a person of the contacts by name, also in incoming calls
 
+Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
+
 ## License
 
 MIT License
