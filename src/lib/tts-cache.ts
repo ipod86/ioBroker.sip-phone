@@ -8,6 +8,8 @@
 export interface TtsKey {
     instance: string;
     voice?: string;
+    /** Language of the text, when it picks the voice */
+    language?: string;
     text: string;
     gainDb?: number;
 }
@@ -30,7 +32,7 @@ export class TtsCache {
     ) {}
 
     static keyOf(k: TtsKey): string {
-        return JSON.stringify([k.instance, k.voice || '', k.text.trim(), k.gainDb || 0]);
+        return JSON.stringify([k.instance, k.voice || '', k.language || '', k.text.trim(), k.gainDb || 0]);
     }
 
     /** The speech for the key: from the cache, or made by synthesize and kept. */

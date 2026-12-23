@@ -3,6 +3,7 @@
 const { expect } = require('chai');
 const { findSelectOptions } = require('../../build/lib/sayit');
 const { synthesize } = require('../../build/lib/media');
+const { TtsCache } = require('../../build/lib/tts-cache');
 
 describe('sayit', () => {
     it('reads the voices from the language list of the sayit settings', () => {
@@ -62,5 +63,16 @@ describe('sayit', () => {
             message: { text: 'Hallo', format: 'wav', voice: 'de' },
         });
         expect(pcm.length).to.equal(samples);
+
+        // the voice decides; without one sayit picks a voice of the language
+        await synthesize(host, { instance: 'sayit.0', voice: 'de', language: 'ru', text: 'Hallo' });
+        expect(sent.message).to.deep.equal({ text: 'Hallo', format: 'wav', voice: 'de' });
+        await synthesize(host, { instance: 'sayit.0', language: 'ru', text: 'Привет' });
+        expect(sent.message).to.deep.equal({ text: 'Привет', format: 'wav', language: 'ru' });
+    });
+
+    it('keeps the speech of two languages apart in the cache', () => {
+        const key = { instance: 'sayit.0', text: 'Alarm' };
+        expect(TtsCache.keyOf({ ...key, language: 'de' })).to.not.equal(TtsCache.keyOf({ ...key, language: 'ru' }));
     });
 });

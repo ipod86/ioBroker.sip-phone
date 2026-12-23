@@ -543,8 +543,10 @@ class SipPhone extends utils.Adapter {
         if (provider === 'sayit') {
             const sayit = {
                 instance: String(this.config.ttsSayitInstance || 'sayit.0'),
-                // a voice of sayit is one of its engines ("de", "de-DE_AP_Female_Vicki" …); empty = its settings
+                // a voice of sayit is one of its engines ("de", "de-DE_AP_Female_Vicki" …)
                 voice: m.voice || row.voice || String(this.config.ttsSayitVoice || '').trim() || undefined,
+                // without one: the voice of its settings if it speaks the language, else a voice of the language
+                language: String(m.language || this.systemLanguage || '').toLowerCase() || undefined,
                 text: local.text,
                 gainDb,
             };
@@ -659,6 +661,7 @@ class SipPhone extends utils.Adapter {
                     {
                         instance,
                         voice: voice || undefined,
+                        language,
                         text,
                         ffmpeg: String(this.config.ffmpegPath || '').trim() || ffmpegStatic || 'ffmpeg',
                     },

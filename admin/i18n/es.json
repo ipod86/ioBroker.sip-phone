@@ -113,7 +113,7 @@
     "Pause before the confirmation (ms)": "Pausa antes de la confirmación (ms)",
     "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Entre la pulsación de la tecla y la confirmación de ask, para que el teléfono vuelva a estar en el oído",
     "sayit instance": "Instancia de sayit",
-    "Voice of sayit (empty = language of the sayit settings)": "Voz de sayit (vacío = idioma de la configuración de sayit)",
+    "Voice of sayit (empty = by the language of the call)": "Voz de sayit (vacío = según el idioma de la llamada)",
     "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.": "Las voces con clave (Amazon Polly, Yandex …) necesitan la clave en la configuración de sayit. La mayoría de las voces de sayit son servicios en línea: el texto se envía a ellos.",
     "Used when the server or sayit does not answer or reports an error.": "Se usa cuando el servidor o sayit no responde o informa de un error.",
     "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "Dice un texto corto con los valores de arriba, también antes de guardar: muestra si el servidor, la clave API o sayit funcionan (la instancia debe estar en ejecución)"

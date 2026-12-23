@@ -277,7 +277,7 @@
                     "command": "getVoices",
                     "jsonData": "{\"provider\":\"sayit\"}",
                     "freeSolo": true,
-                    "label": "Voice of sayit (empty = language of the sayit settings)",
+                    "label": "Voice of sayit (empty = by the language of the call)",
                     "help": "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.",
                     "hidden": "data.ttsProvider !== 'sayit'",
                     "xs": 12,
