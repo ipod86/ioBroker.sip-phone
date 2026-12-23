@@ -45,6 +45,8 @@ export interface DialogOptions {
     idleHangupSec: number;
     /** The agent may end the call with [[HANGUP]] at the end of its answer (answering machine) */
     allowHangup?: boolean;
+    /** Lowest level that counts as speech (default of the VAD: 400); lower for short answers of strangers */
+    minLevel?: number;
 }
 
 /** Waits, with the adapter's timers. */
@@ -90,7 +92,10 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
                 timers,
                 waitMs: left,
                 ignoreMs: 150,
-                vad: { endSilenceMs: o.endSilenceMs },
+                vad: {
+                    endSilenceMs: o.endSilenceMs,
+                    ...(o.minLevel ? { minLevel: o.minLevel, minSpeechMs: 150 } : {}),
+                },
             });
             if (heard.kind === 'ended') {
                 return;

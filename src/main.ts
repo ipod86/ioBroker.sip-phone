@@ -61,6 +61,7 @@ import {
     messagesOf,
     recordMessage,
     removeMessages,
+    speechMsOf,
     type VoicemailMessage,
 } from './lib/voicemail';
 import type { Call } from './lib/call';
@@ -522,11 +523,23 @@ class SipPhone extends utils.Adapter {
                     endSilenceMs: int(this.config.endSilenceMs, 300, 3000, 700),
                     idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
                     allowHangup: true,
+                    // a stranger answers "Max Müller" in half a second, often quietly on a mobile phone
+                    minLevel: 200,
                 },
             );
             const pcm = capture.stop();
             if (!lines.some(l => l.startsWith('🗣'))) {
-                this.log.info(`Answering machine: ${call.number || 'anonymous'} left no message`);
+                // the caller spoke, but no phrase reached the agent: keep it as a recording
+                const speechMs = speechMsOf(pcm);
+                if (speechMs < 500) {
+                    this.log.info(`Answering machine: ${call.number || 'anonymous'} left no message`);
+                    return;
+                }
+                this.log.warn(
+                    `Answering machine: ${call.number || 'anonymous'} spoke (${speechMs} ms) but the agent heard ` +
+                        'nothing: kept as recording',
+                );
+                void this.background(this.storeMessage({ ...base, mode: 'record', pcm, text: '' }));
                 return;
             }
             void this.background(

@@ -134,6 +134,21 @@ export function captureAudio(call: Call, maxSec: number): { stop(): Int16Array }
 }
 
 /**
+ * Milliseconds of speech in a recording (frames the phrase detector counts as speech).
+ */
+export function speechMsOf(pcm: Int16Array): number {
+    const vad = new Vad({ endSilenceMs: 1000, maxPhraseMs: 600_000 });
+    let speech = 0;
+    for (let i = 0; i + 160 <= pcm.length; i += 160) {
+        vad.push(pcm.subarray(i, i + 160));
+        if (vad.speaking) {
+            speech += 20;
+        }
+    }
+    return speech;
+}
+
+/**
  * The file name of a message: date and time (local) and the caller number.
  */
 export function messageFile(time: number, number: string): string {
