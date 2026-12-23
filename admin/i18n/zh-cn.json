@@ -109,5 +109,9 @@
     "Number": "号码",
     "Confirm before the agent": "连接助手前确认",
     "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "按名称呼叫（to: \"Alex\"）；其号码即使不在允许列表中也被允许。确认：与助手的通话会先询问按 1 通话，按 2 拒绝。",
-    "as above": "同上"
+    "as above": "同上",
+    "Pause after answering (ms)": "接听后的停顿（毫秒）",
+    "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "在外呼的第一句话之前停顿，以便将电话放到耳边；重复播报前不停顿",
+    "Pause before the confirmation (ms)": "确认前的停顿（毫秒）",
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "在 ask 中按键与确认语之间停顿，以便将电话放回耳边"
 }

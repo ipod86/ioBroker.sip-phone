@@ -109,5 +109,9 @@
     "Number": "Number",
     "Confirm before the agent": "Confirm before the agent",
     "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.",
-    "as above": "as above"
+    "as above": "as above",
+    "Pause after answering (ms)": "Pause after answering (ms)",
+    "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats",
+    "Pause before the confirmation (ms)": "Pause before the confirmation (ms)",
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Between the key press and the confirmation of ask, so that the phone is back at the ear"
 }

@@ -36,7 +36,9 @@ async function startRegistrar(opts) {
         state.rtpPackets++;
         state.rtpFrom = rinfo;
     });
-    const send = (text, rinfo) => sock.send(text, rinfo.port, rinfo.address);
+    let closed = false;
+    // a digit or BYE planned for a call that is over must not reach the closed socket
+    const send = (text, rinfo) => !closed && sock.send(text, rinfo.port, rinfo.address);
     const respond = (req, rinfo, status, reason, headers = [], body = '') => {
         const via = req.headers.via.map(v =>
             v.includes(';rport') ? v.replace(';rport', `;received=${rinfo.address};rport=${rinfo.port}`) : v,
@@ -336,6 +338,7 @@ async function startRegistrar(opts) {
                 phone,
             ),
         close: () => {
+            closed = true;
             sock.close();
             rtp.close();
             for (const d of state.dialogs.values()) {

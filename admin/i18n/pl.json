@@ -109,5 +109,9 @@
     "Number": "Numer",
     "Confirm before the agent": "Potwierdź przed agentem",
     "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Wywoływani po nazwie (to: \"Alex\"); ich numery są dozwolone także bez listy dozwolonych. Potwierdź: połączenie z agentem najpierw pyta 1, aby rozmawiać, 2, aby odrzucić.",
-    "as above": "jak powyżej"
+    "as above": "jak powyżej",
+    "Pause after answering (ms)": "Pauza po odebraniu (ms)",
+    "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Przed pierwszymi słowami połączenia wychodzącego, aby telefon był już przy uchu; nie przed powtórzeniami",
+    "Pause before the confirmation (ms)": "Pauza przed potwierdzeniem (ms)",
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Między naciśnięciem klawisza a potwierdzeniem w ask, aby telefon był znów przy uchu"
 }

@@ -51,6 +51,7 @@ authentication) and:
 |                | Send digits as                                                        | SIP INFO (what the FRITZ!Box uses) or RFC 2833 events; received digits are understood both ways                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 |                | Speech output                                                         | **ioBroker.voice** (local, Piper; its voice), **OpenRouter** (e.g. `heygen/heygen-voice-1-turbo`, the default, or `elevenlabs/eleven-flash-v2.5`) or **OpenAI or a compatible server** (`/v1/audio/speech`), with model and voice. The API key is stored encrypted in the adapter, or taken from the central credential store of admin 8, or from the system-wide AI settings of admin (System settings, tab AI) when they use the same provider. The button **Test speech output** speaks a short text with the values of the form and shows whether server and key work. Models and voices are offered from the provider. If the server fails, the ioBroker.voice instance speaks (setting Fallback speech output, or none). With a server the text of every spoken answer goes to that service                        |
 |                | Path of ffmpeg                                                        | Only for MP3, OGG and similar files; empty = the ffmpeg that comes with the adapter ([ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)); speech and WAV need no ffmpeg                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|                | Pause after answering, Pause before the confirmation                  | Milliseconds before the first words of an outgoing call (default 600) and between the key press and the confirmation of `ask` (default 0), so that the phone is at the ear                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 |                | Test call                                                             | Calls a number and speaks a text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Outgoing calls | Allowed numbers                                                       | One pattern per line, `*` = any digits (`**6*`, `0171*`). Empty = only internal numbers `**…`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 |                | Contacts                                                              | Name, number, language and "Confirm before the agent" per person: `to` takes the name, the numbers are allowed, `call` with `agent: true` asks "1 to talk, 2 to decline" first when the box is ticked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -68,17 +69,17 @@ authentication) and:
 
 ## Commands (`sendTo`)
 
-| Command       | Message                                                                                                                               | Answer                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                   | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
-| `ask`         | `{to, text, answers?, repeat?, timeoutSec?, confirmText?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
-| `say`         | `{text \| file, call?}`                                                                                                               | `{ok}` when spoken                                                                                        |
-| `sendDtmf`    | `{digits, call?}`                                                                                                                     | `{ok}`                                                                                                    |
-| `hangup`      | `{call?}`                                                                                                                             | `{ok}`                                                                                                    |
-| `getCalls`    | `{}`                                                                                                                                  | `{calls: [...]}`                                                                                          |
-| `getStatus`   | `{}`                                                                                                                                  | `{registered, status, …}`                                                                                 |
-| `getContacts` | `{}`                                                                                                                                  | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
-| `help`        | `{}`                                                                                                                                  | `{help, commands}`                                                                                        |
+| Command       | Message                                                                                                                                                                                 | Answer                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, startDelayMs?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                                                      | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
+| `ask`         | `{to, text \| file, answers?, repeat?, timeoutSec?, ringSec?, startDelayMs?, confirmText?, confirmDelayMs?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
+| `say`         | `{text \| file, call?}`                                                                                                                                                                 | `{ok}` when spoken                                                                                        |
+| `sendDtmf`    | `{digits, call?}`                                                                                                                                                                       | `{ok}`                                                                                                    |
+| `hangup`      | `{call?}`                                                                                                                                                                               | `{ok}`                                                                                                    |
+| `getCalls`    | `{}`                                                                                                                                                                                    | `{calls: [...]}`                                                                                          |
+| `getStatus`   | `{}`                                                                                                                                                                                    | `{registered, status, …}`                                                                                 |
+| `getContacts` | `{}`                                                                                                                                                                                    | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
+| `help`        | `{}`                                                                                                                                                                                    | `{help, commands}`                                                                                        |
 
 `result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `missed` (an incoming
 caller hung up before), `failed`. Errors are
@@ -86,6 +87,13 @@ caller hung up before), `failed`. Errors are
 voicemail that takes the call counts as `answered` — use `ask` when a person must confirm.
 
 `file` is an http(s) URL, `iobfile://<instance>/<path>`, a data URL or base64. Paths on the host are not accepted.
+
+`ask` takes a `file` instead of the `text` as well; `confirmText` is always a text.
+
+`startDelayMs` is the pause after the person answered, once per call and not before repeats; `confirmDelayMs` is the
+pause between the key press and the confirmation of `ask` (a spoken answer is confirmed at once). Both are in
+milliseconds, 0 to 10000, and replace the settings of the tab Audio for this call. The pause does not count for
+`timeoutSec`, and a key pressed during the first pause is accepted.
 
 With `speech: true`, `ask` also listens in the pauses of the message and accepts a spoken answer in `language`: the
 words of a label (`answers: {1: 'ja', 2: 'nein'}` and the person says "ja, bitte" → `answer: '1'`), or yes/no for
@@ -202,6 +210,12 @@ other than the registrar is ignored.
     ### **WORK IN PROGRESS**
 -->
 
+### 0.1.6 (2026-12-23)
+
+- (@sadam6752-tech) Two pauses can be set: after the person answers and between the key press and the confirmation of `ask` (tab Audio, or `startDelayMs` and `confirmDelayMs` per call)
+- (@sadam6752-tech) `ask` with speech accepts a key that is pressed before the message starts
+- (@sadam6752-tech) README: `ask` also takes a `file`
+
 ### 0.1.5 (2026-12-19)
 
 - (@sadam6752-tech) Speech recognition per language in the table "Voices per language": e.g. Canary of ioBroker.voice for Russian, Whisper for German; the language of the call chooses
@@ -227,13 +241,6 @@ other than the registrar is ignored.
 
 - (@sadam6752-tech) The last labels that were still in English are translated
 - (@sadam6752-tech) Background tasks (hang up, registration retry) log their errors
-
-### 0.1.1 (2026-12-12)
-
-- (@sadam6752-tech) `ask` can hand the call over to the AI agent: with `agent: '9'` the key 9 starts a conversation about the message (after the agent PIN)
-- (@sadam6752-tech) `call` with `agent: true` calls someone to talk with the agent, with "1 to talk, 2 to decline" first or at once
-- (@sadam6752-tech) Contacts: people are called by name (`to: 'Alex'`), their numbers are allowed; new command `getContacts`
-- (@sadam6752-tech) The agent greets and addresses a person of the contacts by name, also in incoming calls
 
 Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 
