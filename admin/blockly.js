@@ -524,7 +524,7 @@ Blockly.JavaScript['sipphone_ask'] = function (block) {
     const timeoutSec = parseInt(block.getFieldValue('TIMEOUT'), 10) || 45;
     const speech = block.getFieldValue('SPEECH') === 'TRUE';
     const statement = sipphoneJs().statementToCode(block, 'STATEMENT');
-    // "1=confirmed, 2=later" -> { 1: 'confirmed', 2: 'later' }; empty: the adapter takes a yes / the key 1
+    // "1=confirmed, 2=later" -> { 1: 'confirmed', 2: 'later' }; empty: every key counts, with speech also a yes
     const message =
         '{\n' +
         `    to: String(${to}).split(',').map(s => s.trim()).filter(s => s),\n` +

@@ -146,6 +146,8 @@ class SipPhone extends utils.Adapter {
                     maxCallSec: int(c.maxCallSec, 0, 3600, 120),
                     maxTalkSec: int(c.maxTalkSec, 0, 7200, 900),
                     callsPerHour: int(c.callsPerHour, 0, 1000, 20),
+                    startDelayMs: int(c.startDelayMs, 0, 10_000, 600),
+                    confirmDelayMs: int(c.confirmDelayMs, 0, 10_000, 0),
                     incomingRules: rulesOf(c.incomingRules),
                     incomingDefault: c.incomingDefault === 'reject' ? 'reject' : 'ignore',
                     contacts: contactsOf(c.contacts),

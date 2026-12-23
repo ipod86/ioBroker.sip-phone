@@ -403,6 +403,31 @@
                     "lg": 8,
                     "xl": 8
                 },
+                "startDelayMs": {
+                    "type": "number",
+                    "label": "Pause after answering (ms)",
+                    "help": "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats",
+                    "min": 0,
+                    "max": 10000,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "confirmDelayMs": {
+                    "type": "number",
+                    "label": "Pause before the confirmation (ms)",
+                    "help": "Between the key press and the confirmation of ask, so that the phone is back at the ear",
+                    "min": 0,
+                    "max": 10000,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "_testNumber": {
                     "type": "text",
                     "label": "Test number",

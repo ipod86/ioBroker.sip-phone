@@ -42,6 +42,10 @@ export interface PhoneConfig {
     maxTalkSec?: number;
     /** 0 = no limit */
     callsPerHour: number;
+    /** Pause after the answer, before the first words: the handset comes to the ear (ms, default 600) */
+    startDelayMs?: number;
+    /** Pause between the key press and the confirmation of ask (ms, default 0) */
+    confirmDelayMs?: number;
     /** What to do with incoming calls, first matching rule wins */
     incomingRules: IncomingRule[];
     /** For a number without a rule: ignore (480, the other phones keep ringing) or reject (603) */
@@ -61,6 +65,9 @@ export interface Contact {
     /** call with agent: true first asks "1 to talk, 2 to decline" (default true) */
     confirm?: boolean;
 }
+
+/** Longest pause of startDelayMs and confirmDelayMs */
+const MAX_DELAY_MS = 10_000;
 
 /** One row of the table "Incoming calls" */
 export interface IncomingRule {
@@ -136,6 +143,8 @@ export interface CallRequest extends AudioRequest {
     to: string;
     repeat?: number;
     ringSec?: number;
+    /** Pause after the answer in ms, once per call; default: the setting */
+    startDelayMs?: number;
     /** After the answer (and the text) the person talks to the agent */
     agent?: boolean;
     /** With agent: first "1 to talk, 2 to decline"; default: the setting of the contact, else true */
@@ -153,7 +162,11 @@ export interface AskRequest extends AudioRequest {
     repeat?: number;
     timeoutSec?: number;
     ringSec?: number;
+    /** Pause after the answer in ms, once per call; default: the setting */
+    startDelayMs?: number;
     confirmText?: string;
+    /** Pause between the key press and the confirmation in ms; default: the setting */
+    confirmDelayMs?: number;
     /** Also accept a spoken answer (needs the speech recognition of the settings) */
     speech?: boolean;
     /** Language of the spoken answer */
@@ -391,6 +404,33 @@ export class Phone extends EventEmitter {
     }
 
     /**
+     * A pause within a call; it is over at once when the call ends, so the phone is free again.
+     *
+     * @param call - The connected call
+     * @param ms - Length
+     */
+    private pause(call: Call, ms: number): Promise<void> {
+        if (ms <= 0 || call.state !== 'connected') {
+            return Promise.resolve();
+        }
+        return new Promise(resolve => {
+            const timer: { id?: unknown } = {};
+            const finish = (): void => {
+                this.timers.clearTimeout(timer.id);
+                call.removeListener('end', finish);
+                resolve();
+            };
+            timer.id = this.timers.setTimeout(finish, ms);
+            call.once('end', finish);
+        });
+    }
+
+    /** The pause before the first words: they are lost while the handset comes to the ear */
+    private startDelay(ms: unknown): number {
+        return clamp(ms, 0, MAX_DELAY_MS, clamp(this.config.startDelayMs, 0, MAX_DELAY_MS, 600));
+    }
+
+    /**
      * Checks everything before a clean number is dialled; null = may be dialled.
      */
     private refuse(number: string): Failure | null {
@@ -490,7 +530,7 @@ export class Phone extends EventEmitter {
         const call = await this.dial(number, m.ringSec);
         if (call.state === 'connected') {
             try {
-                await this.delay(600); // the first words are lost while the handset comes to the ear
+                await this.pause(call, this.startDelay(m.startDelayMs));
                 if (audio) {
                     for (let i = 0; i < repeat && call.state === 'connected'; i++) {
                         await call.rtp?.play(concat(audio, silence(i < repeat - 1 ? 1000 : 400)));
@@ -540,6 +580,7 @@ export class Phone extends EventEmitter {
                 ringSec: m.ringSec,
                 repeat: m.repeat,
                 timeoutSec: m.timeoutSec,
+                startDelayMs: m.startDelayMs,
                 context: { message, name: contact?.name },
             });
             return res;
@@ -569,7 +610,7 @@ export class Phone extends EventEmitter {
             return this.done(call);
         }
         try {
-            await this.delay(600); // the first words are lost while the handset comes to the ear
+            await this.pause(call, this.startDelay(m.startDelayMs));
             await call.rtp?.play(concat(audio, silence(400)));
         } catch {
             // hung up while it was spoken
@@ -642,6 +683,12 @@ export class Phone extends EventEmitter {
         }
         const repeat = clamp(m.repeat, 1, 10, 3);
         const timeoutSec = clamp(m.timeoutSec, 10, 600, 45);
+        const confirmDelay = clamp(
+            m.confirmDelayMs,
+            0,
+            MAX_DELAY_MS,
+            clamp(this.config.confirmDelayMs, 0, MAX_DELAY_MS, 0),
+        );
         const attempts: Attempt[] = [];
         for (const number of numbers) {
             const no = this.refuse(number);
@@ -684,6 +731,10 @@ export class Phone extends EventEmitter {
                 }
                 if (answer && call.state === 'connected') {
                     call.confirm();
+                    if (got.key) {
+                        // the phone was taken from the ear to press the key
+                        await this.pause(call, confirmDelay);
+                    }
                     try {
                         await call.rtp?.play(concat(confirm, silence(300)));
                     } catch {
@@ -738,14 +789,18 @@ export class Phone extends EventEmitter {
         repeat: number,
         timeoutSec: number,
         m: AskRequest,
-    ): Promise<{ answer: string; text?: string }> {
+    ): Promise<{ answer: string; text?: string; key?: boolean }> {
         const stt = this.stt;
         if (!m.speech || !stt) {
-            return { answer: await this.waitForDigit(call, audio, answers, repeat, timeoutSec) };
+            const startDelay = this.startDelay(m.startDelayMs);
+            return { answer: await this.waitForDigit(call, audio, answers, repeat, timeoutSec, startDelay), key: true };
         }
         // half duplex: speak, then listen in the pause; a digit counts at any time
-        const end = Date.now() + timeoutSec * 1000;
-        await this.delay(600);
+        const early = await this.pauseForDigit(call, this.startDelay(m.startDelayMs), answers);
+        if (early) {
+            return { answer: early, key: true };
+        }
+        const end = Date.now() + timeoutSec * 1000; // the pause does not shorten the time to answer
         for (let i = 0; call.state === 'connected' && Date.now() < end; i++) {
             if (i < repeat) {
                 let digit = '';
@@ -764,7 +819,7 @@ export class Phone extends EventEmitter {
                     call.removeListener('dtmf', onDigit);
                 }
                 if (digit) {
-                    return { answer: digit };
+                    return { answer: digit, key: true };
                 }
             }
             const heard = await listen(call, {
@@ -777,7 +832,7 @@ export class Phone extends EventEmitter {
             }
             if (heard.kind === 'digit') {
                 if (!answers || answers[heard.digit] !== undefined) {
-                    return { answer: heard.digit };
+                    return { answer: heard.digit, key: true };
                 }
                 continue;
             }
@@ -798,6 +853,30 @@ export class Phone extends EventEmitter {
     }
 
     /**
+     * The pause before the message; an accepted digit ends it.
+     *
+     * @returns The digit, '' without one
+     */
+    private async pauseForDigit(call: Call, ms: number, answers: Record<string, string> | null): Promise<string> {
+        let digit = '';
+        const pressed: { resolve?: () => void } = {};
+        const key = new Promise<void>(resolve => (pressed.resolve = resolve));
+        const onDigit = (d: string): void => {
+            if (!digit && (!answers || answers[d] !== undefined)) {
+                digit = d;
+                pressed.resolve?.();
+            }
+        };
+        call.on('dtmf', onDigit);
+        try {
+            await Promise.race([this.pause(call, ms), key]);
+        } finally {
+            call.removeListener('dtmf', onDigit);
+        }
+        return digit;
+    }
+
+    /**
      * Plays the message until an accepted digit comes or the time is over.
      *
      * answers: the accepted digits; null = any digit.
@@ -810,6 +889,7 @@ export class Phone extends EventEmitter {
         answers: Record<string, string> | null,
         repeat: number,
         timeoutSec: number,
+        startDelay: number,
     ): Promise<string> {
         return new Promise(resolve => {
             let over = false;
@@ -836,11 +916,15 @@ export class Phone extends EventEmitter {
                 }
             };
             listeners.end = () => finish('');
-            timer = this.timers.setTimeout(() => finish(''), timeoutSec * 1000);
             call.on('dtmf', listeners.digit);
             call.once('end', listeners.end);
             (async () => {
-                await this.delay(600);
+                await this.pause(call, startDelay);
+                if (over) {
+                    return;
+                }
+                // from here on: the pause does not shorten the time to answer
+                timer = this.timers.setTimeout(() => finish(''), timeoutSec * 1000);
                 for (let i = 0; i < repeat && !over && call.state === 'connected'; i++) {
                     await call.rtp?.play(concat(audio, silence(2500)));
                 }

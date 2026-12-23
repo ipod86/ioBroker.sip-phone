@@ -1,5 +1,12 @@
 # Older changes
 
+### 0.1.1 (2026-12-12)
+
+- (@sadam6752-tech) `ask` can hand the call over to the AI agent: with `agent: '9'` the key 9 starts a conversation about the message (after the agent PIN)
+- (@sadam6752-tech) `call` with `agent: true` calls someone to talk with the agent, with "1 to talk, 2 to decline" first or at once
+- (@sadam6752-tech) Contacts: people are called by name (`to: 'Alex'`), their numbers are allowed; new command `getContacts`
+- (@sadam6752-tech) The agent greets and addresses a person of the contacts by name, also in incoming calls
+
 ### 0.1.0 (2026-12-11)
 
 - (@sadam6752-tech) Incoming calls by rules per caller number: a conversation with the AI agent (pi-agent) with speech recognition of ioBroker.voice or an OpenAI compatible server, or leave the call to the other phones / reject it

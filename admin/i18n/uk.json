@@ -109,5 +109,9 @@
     "Number": "Номер",
     "Confirm before the agent": "Підтвердження перед агентом",
     "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Дзвінок за ім'ям (to: \"Alex\"); їхні номери дозволені й без списку дозволених. Підтвердження: дзвінок з агентом спершу питає 1 — розмова, 2 — відхилити.",
-    "as above": "як вище"
+    "as above": "як вище",
+    "Pause after answering (ms)": "Пауза після відповіді (мс)",
+    "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Перед першими словами вихідного дзвінка, щоб телефон був біля вуха; перед повторами її немає",
+    "Pause before the confirmation (ms)": "Пауза перед підтвердженням (мс)",
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Між натисканням клавіші та підтвердженням в ask, щоб телефон знову був біля вуха"
 }

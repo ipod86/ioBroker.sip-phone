@@ -286,6 +286,80 @@ describe('Phone against a mock FRITZ!Box', function () {
         await new Promise(r => setTimeout(r, 800)); // the mock still sends its digit into the ended call
     });
 
+    /**
+     * Records when the next call is connected and when something is played.
+     *
+     * @returns {Promise<{connected: number, played: number[], call: any}>} filled while the call runs
+     */
+    async function watchCall() {
+        await waitFor(() => phone.current?.state === 'connected');
+        const call = phone.current;
+        const seen = { connected: Date.now(), played: [], call };
+        const play = call.rtp.play.bind(call.rtp);
+        call.rtp.play = pcm => {
+            seen.played.push(Date.now());
+            return play(pcm);
+        };
+        return seen;
+    }
+
+    it('call: startDelayMs waits once after the answer, not before the repeats', async () => {
+        const run = phone.call({ to: '**610', text: 'Hallo', repeat: 2, startDelayMs: 1500 });
+        const seen = await watchCall();
+        await run;
+        assert.equal(seen.played.length, 2);
+        assert.ok(seen.played[0] - seen.connected > 1300, `first ${seen.played[0] - seen.connected} ms`);
+        const gap = seen.played[1] - seen.played[0]; // 300 ms tone + 1000 ms silence
+        assert.ok(gap < 1490 + 200, `repeat after ${gap} ms`);
+    });
+
+    it('call: the pause comes from the settings, 600 ms without them', async () => {
+        let run = phone.call({ to: '**610', text: 'Hallo' });
+        let seen = await watchCall();
+        await run;
+        const usual = seen.played[0] - seen.connected;
+        assert.ok(usual > 400 && usual < 1000, `default ${usual} ms`);
+        phone.config.startDelayMs = 1500;
+        run = phone.call({ to: '**610', text: 'Hallo' });
+        seen = await watchCall();
+        await run;
+        assert.ok(seen.played[0] - seen.connected > 1300);
+    });
+
+    it('call: hanging up in a long pause frees the phone at once', async () => {
+        const start = Date.now();
+        await phone.call({ to: '**614', text: 'Hallo', startDelayMs: 10_000 });
+        assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+        assert.equal(phone.current, null);
+    });
+
+    it('ask: confirmDelayMs waits between the key and the confirmation', async () => {
+        const run = phone.ask({ to: '**610', text: 'Alarm', confirmText: 'Danke', confirmDelayMs: 1000 });
+        const seen = await watchCall();
+        let pressed = 0;
+        seen.call.on('dtmf', () => (pressed = Date.now()));
+        assert.equal((await run).answer, '1');
+        const wait = seen.played.at(-1) - pressed;
+        assert.ok(wait > 900 && wait < 1600, `confirmation after ${wait} ms`);
+    });
+
+    it('ask: a key in the pause counts, with speech too, and the message is not played', async () => {
+        phone.stt = { transcribe: async () => '' };
+        for (const speech of [false, true]) {
+            const run = phone.ask({ to: '**615', text: 'Alarm', speech, startDelayMs: 3000, timeoutSec: 10 });
+            const seen = await watchCall();
+            assert.equal((await run).answer, '9');
+            assert.equal(seen.played.length, 1, 'only the confirmation');
+        }
+    });
+
+    it('ask: a spoken answer is confirmed without the pause', async () => {
+        phone.waitForAnswer = async () => ({ answer: 'yes', text: 'ja' });
+        const start = Date.now();
+        await phone.ask({ to: '**610', text: 'Alarm', speech: true, confirmDelayMs: 5000 });
+        assert.ok(Date.now() - start < 3000);
+    });
+
     it('ask: NO_ANSWER when nobody confirms', async () => {
         const res = await phone.ask({ to: ['**611'], text: 'Alarm', timeoutSec: 10 });
         assert.equal(res.reason, 'NO_ANSWER');

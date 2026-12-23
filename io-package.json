@@ -1,8 +1,21 @@
 {
     "common": {
         "name": "sip-phone",
-        "version": "0.1.5",
+        "version": "0.1.6",
         "news": {
+            "0.1.6": {
+                "en": "Two pauses can be set: after the person answers and between the key press and the confirmation (settings or per call); ask with speech accepts a key pressed before the message starts",
+                "de": "Zwei Pausen sind einstellbar: nach dem Abnehmen und zwischen Tastendruck und Bestätigung (Einstellungen oder pro Anruf); ask mit Spracherkennung nimmt auch eine Taste vor Beginn der Ansage an",
+                "ru": "Настраиваются две паузы: после снятия трубки и между нажатием клавиши и подтверждением (в настройках или для отдельного звонка); ask с распознаванием речи принимает клавишу, нажатую до начала сообщения",
+                "pt": "Duas pausas configuráveis: após atender e entre a tecla premida e a confirmação (nas definições ou por chamada); ask com voz aceita uma tecla premida antes do início da mensagem",
+                "nl": "Twee pauzes zijn instelbaar: na het opnemen en tussen de toetsdruk en de bevestiging (instellingen of per oproep); ask met spraak accepteert een toets die vóór het begin van het bericht is ingedrukt",
+                "fr": "Deux pauses réglables : après le décrochage et entre l'appui sur la touche et la confirmation (réglages ou par appel) ; ask avec la voix accepte une touche pressée avant le début du message",
+                "it": "Due pause impostabili: dopo la risposta e tra la pressione del tasto e la conferma (impostazioni o per chiamata); ask con la voce accetta un tasto premuto prima dell'inizio del messaggio",
+                "es": "Dos pausas ajustables: tras descolgar y entre la pulsación de la tecla y la confirmación (ajustes o por llamada); ask con voz acepta una tecla pulsada antes de que empiece el mensaje",
+                "pl": "Można ustawić dwie pauzy: po odebraniu oraz między naciśnięciem klawisza a potwierdzeniem (ustawienia lub dla połączenia); ask z mową przyjmuje klawisz naciśnięty przed początkiem komunikatu",
+                "uk": "Налаштовуються дві паузи: після відповіді та між натисканням клавіші й підтвердженням (у налаштуваннях або для окремого дзвінка); ask із мовленням приймає клавішу, натиснуту до початку повідомлення",
+                "zh-cn": "可设置两个停顿：接听之后，以及按键与确认之间（在设置中或按每次呼叫）；带语音识别的 ask 也接受在消息开始前按下的按键"
+            },
             "0.1.5": {
                 "en": "Speech recognition per language in the table \"Voices per language\": e.g. Canary of ioBroker.voice for Russian, Whisper for German",
                 "de": "Spracherkennung pro Sprache in der Tabelle „Stimmen pro Sprache“: z. B. Canary von ioBroker.voice für Russisch, Whisper für Deutsch",
@@ -80,19 +93,6 @@
                 "pl": "Połączenia przychodzące według reguł dla numerów: rozmowa z agentem AI (pi-agent), chroniona PIN-em z klawiatury; synteza i rozpoznawanie mowy także przez OpenRouter, OpenAI lub zgodny serwer, z ioBroker.voice jako zapasowym; głos, model i płeć dla każdego języka",
                 "uk": "Вхідні дзвінки за правилами для номерів: розмова з ШІ-агентом (pi-agent), захищена PIN-кодом із клавіатури; синтез і розпізнавання мовлення також через OpenRouter, OpenAI або сумісний сервер, з ioBroker.voice як запасним; голос, модель і стать для кожної мови",
                 "zh-cn": "按来电号码规则处理来电：与 AI 智能体（pi-agent）对话，并通过拨号键盘输入 PIN 加以保护；语音合成与识别也可通过 OpenRouter、OpenAI 或兼容服务器进行，并以 ioBroker.voice 作为备用；每种语言可设置语音、模型和性别"
-            },
-            "0.0.1": {
-                "en": "First version: registers as an IP phone at the FRITZ!Box, calls numbers, speaks a text (TTS of ioBroker.voice) or plays audio, asks for a confirmation digit with escalation over several numbers",
-                "de": "Erste Version: meldet sich als IP-Telefon an der FRITZ!Box an, ruft Nummern an, spricht einen Text (TTS von ioBroker.voice) oder spielt Audio ab, fragt eine Bestätigungsziffer ab, mit Eskalation über mehrere Nummern",
-                "ru": "Первая версия: регистрируется в FRITZ!Box как IP-телефон, звонит на номера, произносит текст (TTS ioBroker.voice) или проигрывает аудио, запрашивает цифру подтверждения с эскалацией по нескольким номерам",
-                "pt": "Primeira versão: regista-se como telefone IP na FRITZ!Box, liga para números, diz um texto (TTS do ioBroker.voice) ou reproduz áudio, pede um dígito de confirmação com escalonamento por vários números",
-                "nl": "Eerste versie: registreert zich als IP-telefoon bij de FRITZ!Box, belt nummers, spreekt een tekst uit (TTS van ioBroker.voice) of speelt audio af, vraagt een bevestigingscijfer met escalatie over meerdere nummers",
-                "fr": "Première version : s'enregistre comme téléphone IP sur la FRITZ!Box, appelle des numéros, prononce un texte (TTS d'ioBroker.voice) ou lit un audio, demande un chiffre de confirmation avec escalade sur plusieurs numéros",
-                "it": "Prima versione: si registra come telefono IP sulla FRITZ!Box, chiama numeri, pronuncia un testo (TTS di ioBroker.voice) o riproduce audio, chiede una cifra di conferma con escalation su più numeri",
-                "es": "Primera versión: se registra como teléfono IP en la FRITZ!Box, llama a números, dice un texto (TTS de ioBroker.voice) o reproduce audio, pide un dígito de confirmación con escalado por varios números",
-                "pl": "Pierwsza wersja: rejestruje się w FRITZ!Box jako telefon IP, dzwoni na numery, wypowiada tekst (TTS z ioBroker.voice) lub odtwarza dźwięk, prosi o cyfrę potwierdzenia z eskalacją na kilka numerów",
-                "uk": "Перша версія: реєструється у FRITZ!Box як IP-телефон, дзвонить на номери, промовляє текст (TTS ioBroker.voice) або відтворює аудіо, запитує цифру підтвердження з ескалацією за кількома номерами",
-                "zh-cn": "第一个版本：在 FRITZ!Box 上注册为 IP 电话，拨打号码，朗读文本（ioBroker.voice 的 TTS）或播放音频，并通过多个号码逐级请求确认数字"
             }
         },
         "titleLang": {
@@ -198,6 +198,8 @@
         "nat": "auto",
         "codecs": "PCMA,PCMU",
         "dtmfMode": "info",
+        "startDelayMs": 600,
+        "confirmDelayMs": 0,
         "ttsInstance": "voice.0",
         "ttsVoice": "",
         "ttsProvider": "voice",

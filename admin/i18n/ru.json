@@ -109,5 +109,9 @@
     "Number": "Номер",
     "Confirm before the agent": "Подтверждение перед агентом",
     "Called by name (to: \"Alex\"); their numbers are allowed even without the allow list. Confirm: a call with the agent first asks 1 to talk, 2 to decline.": "Звонок по имени (to: \"Alex\"); их номера разрешены и без списка разрешённых. Подтверждение: звонок с агентом сначала спрашивает 1 — разговор, 2 — отклонить.",
-    "as above": "как выше"
+    "as above": "как выше",
+    "Pause after answering (ms)": "Пауза после снятия трубки (мс)",
+    "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Перед первыми словами исходящего звонка, чтобы успеть поднести телефон к уху; перед повторами её нет",
+    "Pause before the confirmation (ms)": "Пауза перед подтверждением (мс)",
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Между нажатием клавиши и подтверждением в ask, чтобы успеть вернуть телефон к уху"
 }
