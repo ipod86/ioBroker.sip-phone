@@ -75,6 +75,11 @@ export interface Transcriber {
     transcribe(pcm: Int16Array, language?: string): Promise<string>;
 }
 
+/** Time for the speech recognition: 30 s, and one second more per second of a long recording (answering machine) */
+export function timeoutFor(pcm: Int16Array): number {
+    return 30_000 + Math.round((pcm.length / RATE) * 1000);
+}
+
 /** 16-bit samples as little endian bytes */
 export function pcmBytes(pcm: Int16Array): Buffer {
     const buf = Buffer.alloc(pcm.length * 2);
@@ -117,7 +122,7 @@ export function voiceTranscriber(
             if (language) {
                 msg.language = language;
             }
-            const res = (await sendTo(instance, 'transcribe', msg, { timeout: 30_000 })) as
+            const res = (await sendTo(instance, 'transcribe', msg, { timeout: timeoutFor(pcm) })) as
                 { text?: string; error?: string } | null | undefined;
             if (!res || res.error) {
                 throw new Error(
@@ -153,7 +158,7 @@ export function httpTranscriber(
                 method: 'POST',
                 body: form,
                 headers: { ...o.headers, ...(o.apiKey ? { Authorization: `Bearer ${o.apiKey}` } : {}) },
-                signal: AbortSignal.timeout(30_000),
+                signal: AbortSignal.timeout(timeoutFor(pcm)),
             });
             if (!res.ok) {
                 let detail = '';
@@ -405,6 +410,16 @@ export interface Phrases {
     greetingNamed: string;
     /** The conversation partner does not know the language of the call */
     languageUnsupported: string;
+    /** Answering machine: greeting before the beep */
+    voicemailGreeting: string;
+    /** Answering machine: after the message */
+    voicemailThanks: string;
+    /** Answering machine with the agent: its first words */
+    voicemailAgentGreeting: string;
+    /** Notice of a new message: {who} and {seconds} are replaced */
+    voicemailNotice: string;
+    /** A caller without number */
+    unknownCaller: string;
 }
 
 const PHRASES: Record<string, Phrases> = {
@@ -427,6 +442,13 @@ const PHRASES: Record<string, Phrases> = {
         introNamed: '{hello}, {name}, hier ist ioBroker.',
         greetingNamed: '{name}, was kann ich für dich tun?',
         languageUnsupported: 'Am Telefon verstehe ich nur Deutsch und Englisch. Auf Wiederhören.',
+        voicemailGreeting:
+            'Hallo, im Moment ist leider niemand erreichbar. Bitte hinterlassen Sie nach dem Ton eine Nachricht mit Ihrem Namen und Ihrer Rückrufnummer.',
+        voicemailThanks: 'Vielen Dank für Ihre Nachricht. Auf Wiederhören.',
+        voicemailAgentGreeting:
+            'Hallo, im Moment ist leider niemand erreichbar. Ich nehme gern eine Nachricht auf. Mit wem spreche ich?',
+        voicemailNotice: 'Neue Nachricht auf dem Anrufbeantworter von {who} ({seconds} s)',
+        unknownCaller: 'unbekannt',
     },
     en: {
         greeting: 'Hello, this is ioBroker. What can I do for you?',
@@ -447,6 +469,13 @@ const PHRASES: Record<string, Phrases> = {
         introNamed: '{hello}, {name}, this is ioBroker.',
         greetingNamed: '{name}, what can I do for you?',
         languageUnsupported: 'On the phone I understand only German and English. Goodbye.',
+        voicemailGreeting:
+            'Hello, nobody can take your call right now. Please leave a message with your name and number after the tone.',
+        voicemailThanks: 'Thank you for your message. Goodbye.',
+        voicemailAgentGreeting:
+            'Hello, nobody can take your call right now. I will gladly take a message. Who am I speaking with?',
+        voicemailNotice: 'New message on the answering machine from {who} ({seconds} s)',
+        unknownCaller: 'unknown',
     },
     ru: {
         greeting: 'Здравствуйте, это ioBroker. Чем могу помочь?',
@@ -467,6 +496,13 @@ const PHRASES: Record<string, Phrases> = {
         introNamed: '{hello}, {name}, это ioBroker.',
         greetingNamed: '{name}, чем могу помочь?',
         languageUnsupported: 'По телефону я понимаю только немецкий и английский. До свидания.',
+        voicemailGreeting:
+            'Здравствуйте, сейчас никто не может ответить. Пожалуйста, оставьте после сигнала сообщение со своим именем и номером телефона.',
+        voicemailThanks: 'Спасибо за сообщение. До свидания.',
+        voicemailAgentGreeting:
+            'Здравствуйте, сейчас никто не может ответить. Я с удовольствием приму сообщение. С кем я говорю?',
+        voicemailNotice: 'Новое сообщение на автоответчике от {who} ({seconds} с)',
+        unknownCaller: 'неизвестный',
     },
 };
 

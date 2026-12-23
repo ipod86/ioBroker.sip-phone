@@ -12,6 +12,8 @@ import type { Logger, Timers } from './types';
 
 /** Mark of pi-agent: the answer is a question, the caller should answer (we listen anyway) */
 const LISTEN_MARK = /\s*\[\[LISTEN\]\]\s*/g;
+/** Mark of the answer that ends the call after it was spoken (answering machine with the agent) */
+const HANGUP_MARK = /\s*\[\[HANGUP\]\]\s*/g;
 
 export interface AgentAnswer {
     answer: string;
@@ -41,6 +43,8 @@ export interface DialogOptions {
     endSilenceMs: number;
     /** Hang up after this long without a word of the caller */
     idleHangupSec: number;
+    /** The agent may end the call with [[HANGUP]] at the end of its answer (answering machine) */
+    allowHangup?: boolean;
 }
 
 /** Waits, with the adapter's timers. */
@@ -143,9 +147,14 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
                 continue;
             }
             const agentMs = Date.now() - t1;
-            const reply = answer.answer.replace(LISTEN_MARK, ' ').trim();
+            const hangUp = !!o.allowHangup && answer.answer.includes('[[HANGUP]]');
+            const reply = answer.answer.replace(LISTEN_MARK, ' ').replace(HANGUP_MARK, ' ').trim();
             deps.onTurn?.({ heard: text, answer: reply });
             if (!reply) {
+                if (hangUp) {
+                    await call.hangup();
+                    return;
+                }
                 continue;
             }
             const t2 = Date.now();
@@ -156,6 +165,10 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
             );
             if (connected()) {
                 await call.rtp?.play(concat(pcm, silence(200)));
+            }
+            if (hangUp) {
+                await call.hangup();
+                return;
             }
             lastWord = Date.now();
         }

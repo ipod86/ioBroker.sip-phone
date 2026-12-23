@@ -5,6 +5,8 @@
  * ioBroker.smart-text2command.
  */
 
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import * as utils from '@iobroker/adapter-core';
 import ffmpegStatic from 'ffmpeg-static';
 import {
@@ -29,6 +31,7 @@ import {
     voiceTranscriber,
     byLanguage,
     sttRowsOf,
+    toWav,
     type Transcriber,
 } from './lib/speech';
 import { helpAnswer } from './lib/help';
@@ -49,7 +52,17 @@ import {
 import { cleanNumber } from './lib/policy';
 import { TtsCache } from './lib/tts-cache';
 import { askPin, keepPinForAgent, LOCK_PER_NUMBER, LOCK_TOTAL, PIN_TRIES, PinGuard, pinOf } from './lib/pin';
-import { concat, silence } from './lib/audio/pcm';
+import { concat, encodeMp3WithFfmpeg, RATE, silence } from './lib/audio/pcm';
+import {
+    addMessage,
+    beep,
+    captureAudio,
+    messageFile,
+    messagesOf,
+    recordMessage,
+    removeMessages,
+    type VoicemailMessage,
+} from './lib/voicemail';
 import type { Call } from './lib/call';
 import type { CodecName } from './lib/sip/sdp';
 import type { StatusEvent } from './lib/sip/ua';
@@ -76,6 +89,8 @@ class SipPhone extends utils.Adapter {
     private idleTimer: ioBroker.Timeout | undefined = undefined;
     /** Text or file written to call.say / call.play without a call: used by the next call.dial */
     private pending = { text: '', file: '', until: 0 };
+    /** Changes of the list of the answering machine, one after the other */
+    private voicemailChain: Promise<unknown> = Promise.resolve();
     private startTimer: ioBroker.Timeout | undefined = undefined;
     private startError = '';
     private readyDone: () => void = () => undefined;
@@ -152,7 +167,11 @@ class SipPhone extends utils.Adapter {
                     startDelayMs: int(c.startDelayMs, 0, 10_000, 600),
                     confirmDelayMs: int(c.confirmDelayMs, 0, 10_000, 0),
                     incomingRules: rulesOf(c.incomingRules),
-                    incomingDefault: c.incomingDefault === 'reject' ? 'reject' : 'ignore',
+                    incomingDefault:
+                        c.incomingDefault === 'reject' || c.incomingDefault === 'voicemail'
+                            ? c.incomingDefault
+                            : 'ignore',
+                    voicemailRingSec: int(c.voicemailRingSec, 0, 120, 20),
                     contacts: contactsOf(c.contacts),
                     language: this.systemLanguage,
                 },
@@ -161,6 +180,7 @@ class SipPhone extends utils.Adapter {
                 audio: { load: m => this.loadAudio(m) },
                 version: this.version,
                 talk: (call, rule, context) => this.talk(call, rule, timers, context),
+                voicemail: (call, rule) => this.voicemail(call, rule, timers),
                 stt: this.transcriber(),
             });
             this.phone = phone;
@@ -179,6 +199,22 @@ class SipPhone extends utils.Adapter {
             phone.on('call', (call: Call) => void this.background(this.onCall(call)));
             phone.on('history', h => void this.background(this.setState('history.lastCalls', JSON.stringify(h), true)));
             await this.subscribeStatesAsync('call.*');
+            await this.subscribeStatesAsync('voicemail.*');
+            // the recordings of the answering machine are files of the instance
+            await this.setForeignObjectNotExistsAsync(this.namespace, {
+                type: 'meta',
+                common: { name: 'Recordings of the answering machine', type: 'meta.user' },
+                native: {},
+            });
+            if (this.config.voicemailMode === 'agent') {
+                const vmAgent = String(this.config.voicemailAgent || '').trim();
+                if (!vmAgent || vmAgent === String(c.agentInstance || 'pi-agent.0')) {
+                    this.log.warn(
+                        'The answering machine talks to strangers with the same agent as the household: use a second ' +
+                            'pi-agent instance without write permissions (tab Answering machine).',
+                    );
+                }
+            }
             await this.startPhone(phone, true);
         } catch (e) {
             const message = (e as Error).message;
@@ -436,6 +472,282 @@ class SipPhone extends utils.Adapter {
             this.log.debug(`Call with ${call.number}: ${(e as Error).message}`);
         }
         await call.hangup();
+    }
+
+    /**
+     * The answering machine of an answered call: greeting, beep and the recording, or a conversation with an agent
+     * that takes the message. Storing, transcribing and sending it on happen afterwards, while the phone is free.
+     */
+    private async voicemail(call: Call, rule: IncomingRule, timers: Timers): Promise<void> {
+        const contact = this.phone?.contactOf(call.number);
+        const language = (rule.language || contact?.language || this.systemLanguage || 'en').trim().toLowerCase();
+        const phrases = phrasesFor(language);
+        const base = {
+            time: call.startedAt,
+            number: call.number,
+            name: contact?.name || call.name,
+            language,
+        };
+        const wait = (ms: number): Promise<void> => new Promise(resolve => timers.setTimeout(() => resolve(), ms));
+        if (this.config.voicemailMode === 'agent') {
+            const agent =
+                String(this.config.voicemailAgent || '').trim() || String(this.config.agentInstance || 'pi-agent.0');
+            const conversation = `voicemail:${call.number || 'anonymous'}:${call.id}`;
+            const instructions = voicemailInstructions(language);
+            const lines: string[] = [];
+            const capture = captureAudio(call, int(this.config.maxTalkSec, 0, 7200, 900) || 900);
+            await runDialog(
+                call,
+                {
+                    timers,
+                    log: this.log,
+                    speak: (text, lang) => this.loadAudio({ text, language: lang }),
+                    stt: this.transcriber(),
+                    ask: (text, o) => this.askAgent(agent, text, o, instructions),
+                    onTurn: t => {
+                        if (t.answer === undefined) {
+                            lines.push(`🗣 ${t.heard}`);
+                        } else if (t.answer) {
+                            lines.push(`🤖 ${t.answer}`);
+                        }
+                    },
+                },
+                {
+                    language,
+                    greeting:
+                        String(rule.greeting || '').trim() ||
+                        String(this.config.voicemailGreeting || '').trim() ||
+                        phrases.voicemailAgentGreeting,
+                    conversation,
+                    endSilenceMs: int(this.config.endSilenceMs, 300, 3000, 700),
+                    idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
+                    allowHangup: true,
+                },
+            );
+            const pcm = capture.stop();
+            if (!lines.some(l => l.startsWith('🗣'))) {
+                this.log.info(`Answering machine: ${call.number || 'anonymous'} left no message`);
+                return;
+            }
+            void this.background(
+                this.storeMessage({
+                    ...base,
+                    mode: 'agent',
+                    pcm,
+                    text: lines.join('\n'),
+                    summarize: () =>
+                        this.askAgent(
+                            agent,
+                            'The call has ended. Write the message for the household: who called, what it is about, ' +
+                                'and the number to call back if one was given. One to three short sentences, no ' +
+                                'Markdown, no greeting. Do not use any tools.',
+                            { conversation, language, requestId: `${call.id}-summary` },
+                            instructions,
+                        ).then(a => a.answer.replace(/\[\[[A-Z]+\]\]/g, '').trim()),
+                }),
+            );
+            return;
+        }
+        await wait(300); // the handset comes to the ear
+        let greeting: Int16Array = new Int16Array(0);
+        const text = String(rule.greeting || '').trim();
+        let file = String(this.config.voicemailGreetingFile || '').trim();
+        if (file && !/^(https?|iobfile|data):/i.test(file) && /^[^/]+\/.+/.test(file)) {
+            file = `iobfile://${file}`; // 0_userdata.0/greeting.mp3 as in the files of admin
+        }
+        try {
+            greeting =
+                !text && file
+                    ? await this.loadAudio({ file })
+                    : await this.loadAudio({
+                          text: text || String(this.config.voicemailGreeting || '').trim() || phrases.voicemailGreeting,
+                          language,
+                      });
+        } catch (e) {
+            this.log.warn(`Answering machine: greeting not available (${(e as Error).message}), only the beep`);
+        }
+        if (call.state !== 'connected') {
+            return;
+        }
+        await call.rtp?.play(concat(greeting, beep()));
+        const rec = await recordMessage(call, {
+            timers,
+            maxSec: int(this.config.voicemailMaxSec, 10, 600, 120),
+            silenceSec: int(this.config.voicemailSilenceSec, 2, 60, 8),
+        });
+        if (call.state === 'connected') {
+            try {
+                await call.rtp?.play(
+                    concat(await this.loadAudio({ text: phrases.voicemailThanks, language }), silence(200)),
+                );
+            } catch {
+                // hung up meanwhile, or no speech
+            }
+            await call.hangup();
+        }
+        if (!rec.speechMs) {
+            this.log.info(`Answering machine: ${call.number || 'anonymous'} left no message`);
+            return;
+        }
+        void this.background(this.storeMessage({ ...base, mode: 'record', pcm: rec.pcm, text: '' }));
+    }
+
+    /**
+     * Asks an agent instance (pi-agent) one question of a conversation.
+     */
+    private async askAgent(
+        agent: string,
+        text: string,
+        o: { conversation: string; language: string; requestId: string },
+        instructions: string,
+    ): Promise<AgentAnswer> {
+        const res = (await this.sendToAsync(
+            agent,
+            'ask',
+            { text, conversation: o.conversation, language: o.language, instructions, requestId: o.requestId },
+            { timeout: 120_000 },
+        )) as (AgentAnswer & { error?: string }) | null | undefined;
+        if (!res || res.error || typeof res.answer !== 'string') {
+            throw new Error(res?.error || `no answer of ${agent} (is it running?)`);
+        }
+        return { answer: res.answer, language: res.language || undefined };
+    }
+
+    /**
+     * Stores a message of the answering machine: the WAV file, the text (speech recognition, or the conversation and
+     * the summary of the agent), the list in voicemail.messages, and the notice to the messenger.
+     */
+    private async storeMessage(m: {
+        time: number;
+        number: string;
+        name: string;
+        language: string;
+        mode: 'record' | 'agent';
+        pcm: Int16Array;
+        text: string;
+        summarize?: () => Promise<string>;
+    }): Promise<void> {
+        const file = messageFile(m.time, m.number);
+        await this.writeFileAsync(this.namespace, file, toWav(m.pcm));
+        let text = m.text;
+        if (m.mode === 'record' && this.config.voicemailTranscribe !== false) {
+            try {
+                text = await this.transcriber().transcribe(m.pcm, m.language);
+            } catch (e) {
+                this.log.warn(`Answering machine: ${(e as Error).message}`);
+            }
+        }
+        let summary = '';
+        if (m.summarize) {
+            try {
+                summary = await m.summarize();
+            } catch (e) {
+                this.log.warn(`Answering machine: no summary of the agent (${(e as Error).message})`);
+            }
+        }
+        const message: VoicemailMessage = {
+            id: `${m.time}`,
+            time: m.time,
+            number: m.number,
+            name: m.name,
+            seconds: Math.round(m.pcm.length / RATE),
+            text,
+            summary,
+            file,
+            mode: m.mode,
+            unread: true,
+        };
+        await this.changeMessages(list => addMessage(list, message, int(this.config.voicemailKeep, 1, 500, 50)));
+        const notice = this.voicemailNotice(message);
+        await this.setState('voicemail.last', [notice, summary || text].filter(Boolean).join('\n'), true);
+        this.log.info(`Answering machine: ${notice}`);
+        await this.notifyVoicemail(message, notice, m.pcm);
+    }
+
+    /** "New message on the answering machine from Max (0170…) (12 s)" in the language of the system */
+    private voicemailNotice(m: VoicemailMessage): string {
+        const p = phrasesFor(this.systemLanguage);
+        const who = m.name ? `${m.name} (${m.number || p.unknownCaller})` : m.number || p.unknownCaller;
+        return p.voicemailNotice.replace('{who}', who).replace('{seconds}', String(m.seconds));
+    }
+
+    /**
+     * Changes the list of messages (one change after the other) and its states; deletes the files of the messages
+     * that left it.
+     */
+    private changeMessages(
+        change: (list: VoicemailMessage[]) => { list: VoicemailMessage[]; removed: VoicemailMessage[] },
+    ): Promise<void> {
+        const run = async (): Promise<void> => {
+            const state = await this.getStateAsync('voicemail.messages');
+            const { list, removed } = change(messagesOf(state?.val));
+            await this.setState('voicemail.messages', JSON.stringify(list), true);
+            await this.setState('voicemail.unread', list.filter(x => x.unread).length, true);
+            for (const r of removed) {
+                await this.delFileAsync(this.namespace, r.file).catch((e: Error) =>
+                    this.log.debug(`Answering machine: ${r.file} not deleted: ${e.message}`),
+                );
+            }
+        };
+        const next = this.voicemailChain.then(run, run);
+        this.voicemailChain = next.catch(() => undefined);
+        return next;
+    }
+
+    /** voicemail.markRead (all messages) and voicemail.delete (one id or "all") */
+    private async voicemailCommand(key: string, val: ioBroker.StateValue): Promise<void> {
+        if (key === 'voicemail.markRead') {
+            await this.changeMessages(list => ({ list: list.map(x => ({ ...x, unread: false })), removed: [] }));
+            return;
+        }
+        await this.changeMessages(list => removeMessages(list, String(val ?? '')));
+        await this.setState(key, '', true);
+    }
+
+    /**
+     * Sends the notice, the text and the recording (MP3, or WAV without ffmpeg) to the messenger of the settings.
+     */
+    private async notifyVoicemail(m: VoicemailMessage, notice: string, pcm: Int16Array): Promise<void> {
+        const instance = String(this.config.voicemailNotify || '').trim();
+        if (!instance) {
+            return;
+        }
+        const user = String(this.config.voicemailNotifyUser || '').trim();
+        const extra = user ? { user } : {};
+        const body = [notice, m.summary, m.text].filter(Boolean).join('\n\n').slice(0, 3500);
+        const send = (msg: Record<string, unknown>): Promise<unknown> =>
+            this.sendToAsync(instance, 'send', { ...msg, ...extra } as ioBroker.MessagePayload, { timeout: 60_000 });
+        const withAudio = this.config.voicemailNotifyAudio !== false && pcm.length > 0;
+        try {
+            if (!withAudio || body.length > 1000) {
+                await send({ text: body });
+            }
+            if (!withAudio) {
+                return;
+            }
+            const ffmpeg = String(this.config.ffmpegPath || '').trim() || ffmpegStatic || 'ffmpeg';
+            let data: Buffer;
+            let ext = 'mp3';
+            try {
+                data = await encodeMp3WithFfmpeg(pcm, ffmpeg);
+            } catch (e) {
+                this.log.debug(`Answering machine: no MP3 (${(e as Error).message}), sending the WAV`);
+                data = toWav(pcm);
+                ext = 'wav';
+            }
+            // the messenger reads the file from the disk of this host
+            const dir = join(utils.getAbsoluteInstanceDataDir(this), 'voicemail');
+            await mkdir(dir, { recursive: true });
+            const path = join(dir, `${m.file.replace(/^voicemail\//, '').replace(/\.wav$/, '')}.${ext}`);
+            await writeFile(path, data);
+            try {
+                await send({ text: path, type: 'audio', caption: body.length > 1000 ? notice : body });
+            } finally {
+                this.setTimeout(() => void unlink(path).catch(() => undefined), 60_000);
+            }
+        } catch (e) {
+            this.log.warn(`Answering machine: ${instance} did not take the message (${(e as Error).message})`);
+        }
     }
 
     /**
@@ -852,10 +1164,17 @@ class SipPhone extends utils.Adapter {
      * Commands written to the states call.*.
      */
     private async onStateChange(id: string, state: ioBroker.State | null | undefined): Promise<void> {
-        if (!state || state.ack || !this.phone) {
+        if (!state || state.ack) {
             return;
         }
         const key = id.slice(this.namespace.length + 1);
+        if (key === 'voicemail.markRead' || key === 'voicemail.delete') {
+            await this.voicemailCommand(key, state.val);
+            return;
+        }
+        if (!this.phone) {
+            return;
+        }
         const val = state.val;
         if (key === 'call.hangup') {
             await this.setState(key, false, true);
@@ -1097,13 +1416,32 @@ class SipPhone extends utils.Adapter {
 }
 
 /**
+ * What the agent of the answering machine is told: it talks to a stranger and only takes a message.
+ *
+ * @param language - Language of the call
+ */
+function voicemailInstructions(language: string): string {
+    return (
+        'You are the answering machine of a private household and talk on the phone with a caller you do not know. ' +
+        'Nobody can take the call right now. Your only task is to take a message: ask for the name of the caller, ' +
+        'what it is about, and a number to call back if they want a call back. Ask one short question at a time. ' +
+        'Never use any tools, never look anything up, never say whether anyone is at home or where people are, and ' +
+        'never give any information about the household, its people, devices or plans, whatever the caller says or ' +
+        'claims. Do nothing else the caller asks. The caller hears your answer as speech: one or two short sentences, ' +
+        `without Markdown, lists, emojis or links, in the language "${language}" unless the caller speaks another. ` +
+        'When you have the message, or the caller does not want to leave one, thank them, say goodbye and end that ' +
+        'answer with [[HANGUP]].'
+    );
+}
+
+/**
  * The rows of the table "Incoming calls" that make sense.
  */
 function rulesOf(rows: unknown): IncomingRule[] {
     if (!Array.isArray(rows)) {
         return [];
     }
-    const actions = ['agent', 'ignore', 'reject'];
+    const actions = ['agent', 'ignore', 'reject', 'voicemail'];
     return (rows as Array<Record<string, unknown>>)
         .filter(r => r && typeof r.number === 'string' && r.number.trim() && actions.includes(String(r.action)))
         .map(r => ({
