@@ -171,6 +171,18 @@ on({ id: 'zigbee.0.cellar_leak.detected', val: true, change: 'ne' }, async () =>
 sendTo('sip-phone.0', 'call', { to: '**9', text: 'Dinner is ready!' }); // **9 rings all phones
 ```
 
+## Blockly
+
+The category **SendTo** of the Blockly editor has blocks for the phone:
+
+- **call** — number or contact, text, how often it is spoken. Blocks under "when done" run after the end of the call.
+- **call and ask for a key** — numbers or contacts one after the other (separated by commas), text, answers like
+  `1=confirmed, 2=later`, how often the text is spoken, how long to wait for a key, also a spoken answer. Blocks under
+  "when done" run with the result.
+- **send keys** and **hang up** for the running call.
+- **call result** — inside "when done": the pressed key, its answer, the result (`answered`, `busy` …), number,
+  duration, heard text, attempts, or the error and its reason (`NO_ANSWER` when nobody confirmed).
+
 ## States
 
 | State                                                                                   | Meaning                                                                                 |
@@ -201,6 +213,10 @@ other than the registrar is ignored.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+
+### **WORK IN PROGRESS**
+
+- (@ipod86) Blockly blocks: call, call and ask for a key, send keys, hang up, call result
 
 ### 0.1.5 (2026-12-19)
 

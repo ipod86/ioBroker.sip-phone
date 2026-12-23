@@ -153,6 +153,7 @@
         "connectionType": "cloud",
         "dataSource": "push",
         "messagebox": true,
+        "blockly": true,
         "supportedMessages": {
             "help": true
         },
