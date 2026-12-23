@@ -32,6 +32,7 @@ import {
 } from './lib/speech';
 import { helpAnswer } from './lib/help';
 import { loadFile, synthesize, type MediaHost } from './lib/media';
+import { findSelectOptions } from './lib/sayit';
 import {
     DEFAULT_MODEL,
     DEFAULT_STT_MODEL,
@@ -496,10 +497,10 @@ class SipPhone extends utils.Adapter {
         };
     }
 
-    /** Where speech comes from: ioBroker.voice, or a server with the OpenAI audio API */
-    private speechProvider(): SpeechProvider {
+    /** Where speech comes from: ioBroker.voice, ioBroker.sayit, or a server with the OpenAI audio API */
+    private speechProvider(): SpeechProvider | 'sayit' {
         const p = String(this.config.ttsProvider || 'voice');
-        return p === 'openrouter' || p === 'openai' ? p : 'voice';
+        return p === 'openrouter' || p === 'openai' || p === 'sayit' ? p : 'voice';
     }
 
     /**
@@ -539,6 +540,18 @@ class SipPhone extends utils.Adapter {
         if (provider === 'voice') {
             return viaVoice();
         }
+        if (provider === 'sayit') {
+            const sayit = {
+                instance: String(this.config.ttsSayitInstance || 'sayit.0'),
+                // a voice of sayit is one of its engines ("de", "de-DE_AP_Female_Vicki" …); empty = its settings
+                voice: m.voice || row.voice || String(this.config.ttsSayitVoice || '').trim() || undefined,
+                text: local.text,
+                gainDb,
+            };
+            return this.tts
+                .get(sayit, () => synthesize(host, { ...sayit, ffmpeg }))
+                .catch((e: unknown) => this.speechFallback('sayit', e, viaVoice));
+        }
         const server: ServerTts = {
             provider,
             url: String(this.config.ttsUrl || ''),
@@ -561,13 +574,24 @@ class SipPhone extends utils.Adapter {
                     { text: local.text, language, gainDb, ffmpeg },
                 );
             })
-            .catch((e: unknown) => {
-                if (String(this.config.ttsFallback || 'voice') === 'none') {
-                    throw e;
-                }
-                this.log.warn(`Speech of ${provider} failed, using ${local.instance}: ${(e as Error).message}`);
-                return viaVoice();
-            });
+            .catch((e: unknown) => this.speechFallback(provider, e, viaVoice));
+    }
+
+    /**
+     * When the speech output fails: the ioBroker.voice instance speaks, unless the fallback is switched off.
+     *
+     * @param provider the speech output that failed
+     * @param e its error
+     * @param viaVoice speech of the ioBroker.voice instance
+     */
+    private speechFallback(provider: string, e: unknown, viaVoice: () => Promise<Int16Array>): Promise<Int16Array> {
+        if (String(this.config.ttsFallback || 'voice') === 'none') {
+            throw e;
+        }
+        this.log.warn(
+            `Speech of ${provider} failed, using ${String(this.config.ttsInstance || 'voice.0')}: ${(e as Error).message}`,
+        );
+        return viaVoice();
     }
 
     /**
@@ -623,6 +647,23 @@ class SipPhone extends utils.Adapter {
                     { text, language, ffmpeg: String(this.config.ffmpegPath || '').trim() || ffmpegStatic || 'ffmpeg' },
                 );
                 what = `${provider === 'openrouter' ? 'OpenRouter' : str(c.ttsUrl) || 'OpenAI'}, ${model}`;
+            } else if (provider === 'sayit') {
+                const instance = str(c.ttsSayitInstance) || 'sayit.0';
+                const voice = str(c.ttsSayitVoice);
+                pcm = await synthesize(
+                    {
+                        sendTo: (i, command, message, opts) =>
+                            this.sendToAsync(i, command, message as ioBroker.MessagePayload, opts),
+                        readFile: () => Promise.reject(new Error('not needed')),
+                    },
+                    {
+                        instance,
+                        voice: voice || undefined,
+                        text,
+                        ffmpeg: String(this.config.ffmpegPath || '').trim() || ffmpegStatic || 'ffmpeg',
+                    },
+                );
+                what = voice ? `${instance}, ${voice}` : instance;
             } else {
                 const instance = str(c.ttsInstance) || String(this.config.ttsInstance || 'voice.0');
                 pcm = await synthesize(
@@ -677,6 +718,9 @@ class SipPhone extends utils.Adapter {
             const voices = (await openRouterModels()).find(x => x.id === model)?.voices || [];
             return voicesForLanguage(voices, language).map(v => ({ value: v, label: v }));
         }
+        if (provider === 'sayit') {
+            return this.sayitVoices();
+        }
         if (provider === 'openai') {
             return ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'].map(
                 v => ({ value: v, label: v }),
@@ -703,6 +747,22 @@ class SipPhone extends utils.Adapter {
                 value: v.value as string,
                 label: typeof v.label === 'string' ? v.label : (v.value as string),
             }));
+    }
+
+    /**
+     * The voices (engines) of ioBroker.sayit: read from the language list of its settings, so that a new engine of
+     * sayit shows up without a change here. Engines that need a key work only when the key is set in sayit.
+     */
+    private async sayitVoices(): Promise<Array<{ value: string; label: string }>> {
+        try {
+            const r = await this.readFileAsync('sayit.admin', 'jsonConfig.json');
+            const options = findSelectOptions(JSON.parse(String(r?.file ?? '')), 'engine');
+            const seen = new Set<string>();
+            return options.filter(o => !seen.has(o.value) && seen.add(o.value));
+        } catch (e) {
+            this.log.debug(`Cannot read the voices of sayit: ${(e as Error).message}`);
+            return [];
+        }
     }
 
     private async onStatus(s: StatusEvent): Promise<void> {

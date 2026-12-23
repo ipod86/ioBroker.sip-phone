@@ -87,12 +87,10 @@
     "API key credential": "Identifiant avec clé API",
     "A credential of the central credential store of admin": "Un identifiant du stockage central d'admin",
     "Test speech output": "Tester la synthèse vocale",
-    "Speaks a short text with the values above, also before saving: shows whether the server and the API key work (the instance must run)": "Prononce un court texte avec les valeurs ci-dessus, même avant l'enregistrement : montre si le serveur et la clé API fonctionnent (l'instance doit tourner)",
     "Speech recognition": "Reconnaissance vocale",
     "Fallback speech recognition": "Reconnaissance vocale de secours",
     "Used when the first does not answer or reports an error.": "Utilisée quand la première ne répond pas ou signale une erreur.",
     "Fallback speech output": "Synthèse vocale de secours",
-    "Used when the server does not answer or reports an error.": "Utilisée quand le serveur ne répond pas ou signale une erreur.",
     "none": "aucune",
     "Instance of ioBroker.voice": "Instance d'ioBroker.voice",
     "OpenRouter model (empty = openai/whisper-large-v3-turbo)": "Modèle OpenRouter (vide = openai/whisper-large-v3-turbo)",
@@ -113,5 +111,10 @@
     "Pause after answering (ms)": "Pause après le décrochage (ms)",
     "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Avant les premiers mots d'un appel sortant, pour que le téléphone soit à l'oreille ; pas avant les répétitions",
     "Pause before the confirmation (ms)": "Pause avant la confirmation (ms)",
-    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Entre l'appui sur la touche et la confirmation de ask, pour que le téléphone soit de nouveau à l'oreille"
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Entre l'appui sur la touche et la confirmation de ask, pour que le téléphone soit de nouveau à l'oreille",
+    "sayit instance": "Instance sayit",
+    "Voice of sayit (empty = language of the sayit settings)": "Voix de sayit (vide = langue des paramètres de sayit)",
+    "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.": "Les voix avec clé (Amazon Polly, Yandex …) ont besoin de la clé dans les paramètres de sayit. La plupart des voix de sayit sont des services en ligne : le texte leur est envoyé.",
+    "Used when the server or sayit does not answer or reports an error.": "Utilisé lorsque le serveur ou sayit ne répond pas ou signale une erreur.",
+    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "Dit un court texte avec les valeurs ci-dessus, aussi avant l’enregistrement : indique si le serveur, la clé API ou sayit fonctionnent (l’instance doit être en marche)"
 }

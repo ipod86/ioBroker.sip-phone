@@ -209,6 +209,8 @@
         "ttsCredentialId": "",
         "ttsModel": "",
         "ttsServerVoice": "",
+        "ttsSayitInstance": "sayit.0",
+        "ttsSayitVoice": "",
         "gainDb": 0,
         "ffmpegPath": "",
         "allowList": "",

@@ -87,12 +87,10 @@
     "API key credential": "API key credential",
     "A credential of the central credential store of admin": "A credential of the central credential store of admin",
     "Test speech output": "Test speech output",
-    "Speaks a short text with the values above, also before saving: shows whether the server and the API key work (the instance must run)": "Speaks a short text with the values above, also before saving: shows whether the server and the API key work (the instance must run)",
     "Speech recognition": "Speech recognition",
     "Fallback speech recognition": "Fallback speech recognition",
     "Used when the first does not answer or reports an error.": "Used when the first does not answer or reports an error.",
     "Fallback speech output": "Fallback speech output",
-    "Used when the server does not answer or reports an error.": "Used when the server does not answer or reports an error.",
     "none": "none",
     "Instance of ioBroker.voice": "Instance of ioBroker.voice",
     "OpenRouter model (empty = openai/whisper-large-v3-turbo)": "OpenRouter model (empty = openai/whisper-large-v3-turbo)",
@@ -113,5 +111,10 @@
     "Pause after answering (ms)": "Pause after answering (ms)",
     "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats",
     "Pause before the confirmation (ms)": "Pause before the confirmation (ms)",
-    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Between the key press and the confirmation of ask, so that the phone is back at the ear"
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Between the key press and the confirmation of ask, so that the phone is back at the ear",
+    "sayit instance": "sayit instance",
+    "Voice of sayit (empty = language of the sayit settings)": "Voice of sayit (empty = language of the sayit settings)",
+    "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.": "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.",
+    "Used when the server or sayit does not answer or reports an error.": "Used when the server or sayit does not answer or reports an error.",
+    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)"
 }

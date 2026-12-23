@@ -87,12 +87,10 @@
     "API key credential": "Inloggegevens met API-sleutel",
     "A credential of the central credential store of admin": "Inloggegevens uit de centrale opslag van admin",
     "Test speech output": "Spraakuitvoer testen",
-    "Speaks a short text with the values above, also before saving: shows whether the server and the API key work (the instance must run)": "Spreekt een korte tekst uit met de waarden hierboven, ook vóór het opslaan: toont of de server en de API-sleutel werken (de instantie moet draaien)",
     "Speech recognition": "Spraakherkenning",
     "Fallback speech recognition": "Reserve-spraakherkenning",
     "Used when the first does not answer or reports an error.": "Wordt gebruikt als de eerste niet antwoordt of een fout meldt.",
     "Fallback speech output": "Reserve-spraakuitvoer",
-    "Used when the server does not answer or reports an error.": "Wordt gebruikt als de server niet antwoordt of een fout meldt.",
     "none": "geen",
     "Instance of ioBroker.voice": "Instantie van ioBroker.voice",
     "OpenRouter model (empty = openai/whisper-large-v3-turbo)": "OpenRouter-model (leeg = openai/whisper-large-v3-turbo)",
@@ -113,5 +111,10 @@
     "Pause after answering (ms)": "Pauze na het opnemen (ms)",
     "Before the first words of an outgoing call, so that the phone is at the ear; not before repeats": "Vóór de eerste woorden van een uitgaand gesprek, zodat de telefoon aan het oor is; niet vóór herhalingen",
     "Pause before the confirmation (ms)": "Pauze vóór de bevestiging (ms)",
-    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Tussen de toetsdruk en de bevestiging van ask, zodat de telefoon weer aan het oor is"
+    "Between the key press and the confirmation of ask, so that the phone is back at the ear": "Tussen de toetsdruk en de bevestiging van ask, zodat de telefoon weer aan het oor is",
+    "sayit instance": "sayit-instantie",
+    "Voice of sayit (empty = language of the sayit settings)": "Stem van sayit (leeg = taal uit de instellingen van sayit)",
+    "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.": "Stemmen met een sleutel (Amazon Polly, Yandex …) hebben de sleutel nodig in de instellingen van sayit. De meeste stemmen van sayit zijn onlinediensten: de tekst gaat naar hen.",
+    "Used when the server or sayit does not answer or reports an error.": "Gebruikt wanneer de server of sayit niet antwoordt of een fout meldt.",
+    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "Spreekt een korte tekst uit met de waarden hierboven, ook vóór het opslaan: toont of de server, de API-sleutel of sayit werken (de instantie moet draaien)"
 }

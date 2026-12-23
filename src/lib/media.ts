@@ -1,6 +1,6 @@
 /*
- * What is said in a call: text through the TTS of ioBroker.voice (Piper, local; answer = base64 WAV), or an audio
- * file given as http(s) URL, iobfile://<adapter>.<n>/<path>, data URL or base64. Paths on the host disk are not
+ * What is said in a call: text through the TTS of ioBroker.voice (Piper, local; answer = base64 WAV) or of
+ * ioBroker.sayit (speech.synthesize; answer = base64 MP3 in `data`), or an audio file given as http(s) URL, iobfile://<adapter>.<n>/<path>, data URL or base64. Paths on the host disk are not
  * accepted (rule 7 of the shared command catalog).
  */
 
@@ -36,11 +36,13 @@ export async function synthesize(
         msg.voice = o.voice;
     }
     const res = (await host.sendTo(o.instance, 'synthesize', msg, { timeout: 60_000 })) as
-        { audio?: string; error?: string } | null | undefined;
-    if (!res || res.error || !res.audio) {
+        { audio?: string; data?: string; error?: string } | null | undefined;
+    // ioBroker.voice answers with `audio`, ioBroker.sayit with `data`
+    const audio = res?.audio || res?.data;
+    if (!res || res.error || !audio) {
         throw new Error(`TTS of ${o.instance} failed: ${res?.error || 'no answer (is the instance running?)'}`);
     }
-    return decodeAudio(Buffer.from(res.audio, 'base64'), { gainDb: o.gainDb, ffmpeg: o.ffmpeg });
+    return decodeAudio(fromBase64(audio), { gainDb: o.gainDb, ffmpeg: o.ffmpeg });
 }
 
 /** Error for a file over MAX_FILE */

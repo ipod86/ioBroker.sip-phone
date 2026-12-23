@@ -211,6 +211,10 @@
                             "value": "voice"
                         },
                         {
+                            "label": "ioBroker.sayit",
+                            "value": "sayit"
+                        },
+                        {
                             "label": "OpenRouter",
                             "value": "openrouter"
                         },
@@ -228,7 +232,7 @@
                 "ttsFallback": {
                     "type": "select",
                     "label": "Fallback speech output",
-                    "help": "Used when the server does not answer or reports an error.",
+                    "help": "Used when the server or sayit does not answer or reports an error.",
                     "options": [
                         {
                             "label": "ioBroker.voice (local)",
@@ -257,6 +261,31 @@
                     "lg": 4,
                     "xl": 4
                 },
+                "ttsSayitInstance": {
+                    "type": "instance",
+                    "adapter": "sayit",
+                    "label": "sayit instance",
+                    "hidden": "data.ttsProvider !== 'sayit'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "ttsSayitVoice": {
+                    "type": "autocompleteSendTo",
+                    "command": "getVoices",
+                    "jsonData": "{\"provider\":\"sayit\"}",
+                    "freeSolo": true,
+                    "label": "Voice of sayit (empty = language of the sayit settings)",
+                    "help": "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.",
+                    "hidden": "data.ttsProvider !== 'sayit'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "ttsKeySource": {
                     "type": "select",
                     "label": "Key source",
@@ -276,7 +305,7 @@
                     ],
                     "help": "Central store and system-wide AI settings need admin 8. The system-wide settings must use the same provider.",
                     "newLine": true,
-                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsProvider === 'sayit'",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -286,7 +315,7 @@
                 "ttsApiKey": {
                     "type": "password",
                     "label": "API key",
-                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || (data.ttsKeySource && data.ttsKeySource !== 'adapter')",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsProvider === 'sayit' || (data.ttsKeySource && data.ttsKeySource !== 'adapter')",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -298,7 +327,7 @@
                     "credentialType": "ai",
                     "label": "API key credential",
                     "help": "A credential of the central credential store of admin",
-                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsKeySource !== 'central'",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsProvider === 'sayit' || data.ttsKeySource !== 'central'",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -316,7 +345,7 @@
                     "label": "Model (empty = default)",
                     "help": "OpenRouter: heygen/heygen-voice-1-turbo, OpenAI: gpt-4o-mini-tts",
                     "newLine": true,
-                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsProvider === 'sayit'",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -333,7 +362,7 @@
                     ],
                     "freeSolo": true,
                     "label": "Voice of the model (empty = the first for the language)",
-                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice'",
+                    "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsProvider === 'sayit'",
                     "xs": 12,
                     "sm": 12,
                     "md": 6,
@@ -344,8 +373,8 @@
                     "type": "sendTo",
                     "command": "testSpeech",
                     "label": "Test speech output",
-                    "help": "Speaks a short text with the values above, also before saving: shows whether the server and the API key work (the instance must run)",
-                    "jsonData": "{\"ttsProvider\":\"${data.ttsProvider}\",\"ttsUrl\":\"${data.ttsUrl}\",\"ttsModel\":\"${data.ttsModel}\",\"ttsServerVoice\":\"${data.ttsServerVoice}\",\"ttsKeySource\":\"${data.ttsKeySource}\",\"ttsApiKey\":\"${data.ttsApiKey}\",\"ttsCredentialId\":\"${data.ttsCredentialId}\",\"ttsInstance\":\"${data.ttsInstance}\",\"ttsVoice\":\"${data.ttsVoice}\"}",
+                    "help": "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)",
+                    "jsonData": "{\"ttsProvider\":\"${data.ttsProvider}\",\"ttsUrl\":\"${data.ttsUrl}\",\"ttsModel\":\"${data.ttsModel}\",\"ttsServerVoice\":\"${data.ttsServerVoice}\",\"ttsKeySource\":\"${data.ttsKeySource}\",\"ttsApiKey\":\"${data.ttsApiKey}\",\"ttsCredentialId\":\"${data.ttsCredentialId}\",\"ttsInstance\":\"${data.ttsInstance}\",\"ttsVoice\":\"${data.ttsVoice}\",\"ttsSayitInstance\":\"${data.ttsSayitInstance}\",\"ttsSayitVoice\":\"${data.ttsSayitVoice}\"}",
                     "showProcess": true,
                     "variant": "outlined",
                     "newLine": true,
