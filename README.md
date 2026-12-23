@@ -25,6 +25,8 @@ authentication) and:
 - takes incoming calls by rules per caller number: the caller talks with the AI agent
   [ioBroker.pi-agent](https://github.com/sadam6752-tech/ioBroker.pi-agent) ("How warm is it in the living room?"), or
   the call is left to the other phones;
+- works without AI too: [ioBroker.smart-text2command](https://github.com/oweitman/ioBroker.smart-text2command) can
+  take the commands of the caller instead ("Schalte die Lampe im Wohnzimmer ein"), in German and English;
 - sends digits into a call (e.g. to open a door at an intercom);
 - describes itself to AI agents (`help`) and takes part in the shared `phone.*` commands of ioBroker.assistant.
 
@@ -59,7 +61,8 @@ authentication) and:
 | Incoming calls | Rules                                                                 | Per caller number (pattern as in the allow list, `*` alone = every caller): **talk with the agent**, **leave to the other phones** (the adapter answers "not now", the other phones keep ringing) or **reject**; language and greeting of the conversation. The first matching row wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 |                | Agent PIN                                                             | 4 to 12 digits the caller types on the keypad (end with `#` or wait 4 s, `*` starts again) before the agent answers, because a caller number can be faked. Every rule asks for it unless its column **PIN** is off. Three tries per call; 5 wrong PINs of one number or 10 of all callers within an hour lock further PIN calls for that hour. Empty = no PIN (the log warns at start)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 |                | Number without a rule                                                 | Leave to the other phones (default) or reject                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Conversation   | AI agent                                                              | The pi-agent instance; each caller number has its own conversation (`phone:<number>`, with the gender of the voice `phone:<number>-female`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Conversation   | Conversation partner                                                  | **AI agent** (ioBroker.pi-agent, default) or **device commands without AI** (ioBroker.smart-text2command, German and English), see [below](#commands-without-ai-smart-text2command)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|                | AI agent                                                              | The pi-agent instance; each caller number has its own conversation (`phone:<number>`, with the gender of the voice `phone:<number>-female`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 |                | Instructions for the agent                                            | Added to every phone conversation; empty = answer in short spoken sentences; the agent is always told not to read out object IDs or other technical names                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 |                | Speech recognition, Fallback speech recognition                       | Each one of **ioBroker.voice** (local), **OpenRouter** (default model `openai/whisper-large-v3-turbo`, with the key of the tab Audio) or **OpenAI or a compatible server** (`/v1/audio/transcriptions`, e.g. speaches) with its own address, key and model. The fallback is used when the first does not answer or reports an error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 |                | Pause that ends a phrase, Hang up after silence, Longest conversation | 700 ms, 20 s and 900 s by default (the longest call of the tab Outgoing calls applies only to calls the adapter makes)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -149,6 +152,23 @@ answer has been spoken.
   strict as for a messenger, the caller is identified only by the number the FRITZ!Box shows.
 - A second call during a conversation gets "busy".
 
+### Commands without AI: smart-text2command
+
+With **Conversation partner** = "Device commands without AI" the phrases of the caller go to
+[ioBroker.smart-text2command](https://github.com/oweitman/ioBroker.smart-text2command) (0.0.17 or newer) instead of
+pi-agent. It runs locally and needs no language model; speech recognition and speech output are still needed.
+
+1. Install it and wait until its state `info.modelStatus` is `ready`.
+2. Release the devices and their actions in its tab **Devices**, and try the sentences in its **Test lab**.
+3. Choose it in the tab **Conversation** of sip-phone.
+
+- It switches, sets and reads the released devices: "Schalte die Lampe im Wohnzimmer ein", "Wie warm ist es im
+  Schlafzimmer?". It holds no conversation, and it does not know the message of an alarm call.
+- When it asks back ("Welchen Raum meinst du?"), a short answer is enough. "Nein" or "Abbrechen" ends the question.
+- It understands German and English only. In a call in another language the phone says so and hangs up.
+- The agent PIN, the rules and `agent` of `call` and `ask` work the same way. Whoever gets through may use every
+  action released there: keep the PIN on.
+
 ### Example: water alarm with confirmation
 
 ```js
@@ -222,6 +242,10 @@ other than the registrar is ignored.
     ### **WORK IN PROGRESS**
 -->
 
+### 0.1.8 (2026-12-23)
+
+- (@sadam6752-tech) Phone conversations without AI: commands for devices through ioBroker.smart-text2command (German and English)
+
 ### 0.1.7 (2026-12-23)
 
 - (@ipod86) Speech output through ioBroker.sayit, with its voices to choose from in the settings
@@ -243,16 +267,6 @@ other than the registrar is ignored.
 - (@sadam6752-tech) Every audio source is limited to 20 MB: also `iobfile://`, data URL and base64; a download stops at the limit
 - (@sadam6752-tech) Needs admin 8 (the central credential store of the settings)
 - (@sadam6752-tech) README and the help for AI agents in English only
-
-### 0.1.3 (2026-12-15)
-
-- (@sadam6752-tech) The digits of the agent PIN (wrong tries too) no longer appear in `call.dtmf`
-- (@sadam6752-tech) Connection type `cloud`: speech output and recognition can use OpenRouter or OpenAI (optional)
-- (@sadam6752-tech) A second call can no longer start while the speech of the first one is made
-- (@sadam6752-tech) A failed start (registrar name not found, no route at boot, port in use) is tried again every minute
-- (@sadam6752-tech) Stop time 4 s, so hang-up and de-registration finish; `info.connection` is set to false on stop
-- (@sadam6752-tech) The speech test of the settings answers only admin and sends a stored key only to the saved server address
-- (@sadam6752-tech) README examples in English
 
 Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 

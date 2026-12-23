@@ -715,8 +715,41 @@
             "type": "panel",
             "label": "Conversation",
             "items": {
+                "talkPartner": {
+                    "type": "select",
+                    "label": "Conversation partner",
+                    "help": "smart-text2command switches and reads the devices released in its settings, in German and English only. The agent PIN applies to both.",
+                    "default": "pi-agent",
+                    "options": [
+                        {
+                            "label": "AI agent (ioBroker.pi-agent)",
+                            "value": "pi-agent"
+                        },
+                        {
+                            "label": "Device commands without AI (ioBroker.smart-text2command)",
+                            "value": "smart-text2command"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "textCommandInstance": {
+                    "type": "instance",
+                    "adapter": "smart-text2command",
+                    "label": "Instance of ioBroker.smart-text2command",
+                    "hidden": "data.talkPartner !== 'smart-text2command'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
                 "agentInstance": {
                     "type": "instance",
+                    "hidden": "data.talkPartner === 'smart-text2command'",
                     "adapter": "pi-agent",
                     "label": "AI agent",
                     "xs": 12,
@@ -727,6 +760,7 @@
                 },
                 "agentInstructions": {
                     "type": "text",
+                    "hidden": "data.talkPartner === 'smart-text2command'",
                     "minRows": 2,
                     "maxRows": 6,
                     "label": "Instructions for the agent (empty = built in)",

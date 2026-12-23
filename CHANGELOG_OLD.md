@@ -1,5 +1,15 @@
 # Older changes
 
+### 0.1.3 (2026-12-15)
+
+- (@sadam6752-tech) The digits of the agent PIN (wrong tries too) no longer appear in `call.dtmf`
+- (@sadam6752-tech) Connection type `cloud`: speech output and recognition can use OpenRouter or OpenAI (optional)
+- (@sadam6752-tech) A second call can no longer start while the speech of the first one is made
+- (@sadam6752-tech) A failed start (registrar name not found, no route at boot, port in use) is tried again every minute
+- (@sadam6752-tech) Stop time 4 s, so hang-up and de-registration finish; `info.connection` is set to false on stop
+- (@sadam6752-tech) The speech test of the settings answers only admin and sends a stored key only to the saved server address
+- (@sadam6752-tech) README examples in English
+
 ### 0.1.2 (2026-12-13)
 
 - (@sadam6752-tech) The last labels that were still in English are translated

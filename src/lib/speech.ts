@@ -403,6 +403,8 @@ export interface Phrases {
     introNamed: string;
     /** Greeting of the agent for a known person */
     greetingNamed: string;
+    /** The conversation partner does not know the language of the call */
+    languageUnsupported: string;
 }
 
 const PHRASES: Record<string, Phrases> = {
@@ -424,6 +426,7 @@ const PHRASES: Record<string, Phrases> = {
         evening: 'Guten Abend',
         introNamed: '{hello}, {name}, hier ist ioBroker.',
         greetingNamed: '{name}, was kann ich für dich tun?',
+        languageUnsupported: 'Am Telefon verstehe ich nur Deutsch und Englisch. Auf Wiederhören.',
     },
     en: {
         greeting: 'Hello, this is ioBroker. What can I do for you?',
@@ -443,6 +446,7 @@ const PHRASES: Record<string, Phrases> = {
         evening: 'Good evening',
         introNamed: '{hello}, {name}, this is ioBroker.',
         greetingNamed: '{name}, what can I do for you?',
+        languageUnsupported: 'On the phone I understand only German and English. Goodbye.',
     },
     ru: {
         greeting: 'Здравствуйте, это ioBroker. Чем могу помочь?',
@@ -462,6 +466,7 @@ const PHRASES: Record<string, Phrases> = {
         evening: 'Добрый вечер',
         introNamed: '{hello}, {name}, это ioBroker.',
         greetingNamed: '{name}, чем могу помочь?',
+        languageUnsupported: 'По телефону я понимаю только немецкий и английский. До свидания.',
     },
 };
 

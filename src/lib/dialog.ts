@@ -1,5 +1,5 @@
 /*
- * A conversation on the phone with an AI agent (pi-agent): greet, then turn by turn — listen to a phrase, turn it
+ * A conversation on the phone with an AI agent (pi-agent) or smart-text2command: greet, then turn by turn — listen to a phrase, turn it
  * into text, ask the agent, speak its answer. Half duplex: while the phone speaks it does not listen, so its own
  * voice coming back on the line is never taken for the caller (talking over the answer comes in a later stage).
  * A short tone every 2 s while the agent thinks tells the caller the line is still there.

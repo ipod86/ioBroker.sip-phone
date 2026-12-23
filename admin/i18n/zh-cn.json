@@ -116,5 +116,10 @@
     "Voice of sayit (empty = by the language of the call)": "sayit 的语音（留空 = 按通话语言选择）",
     "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.": "需要密钥的语音（Amazon Polly、Yandex…）需在 sayit 设置中填写密钥。sayit 的大多数语音是在线服务：文本会发送给它们。",
     "Used when the server or sayit does not answer or reports an error.": "当服务器或 sayit 无响应或报错时使用。",
-    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "使用上述设置朗读一段短文本（保存前也可）：显示服务器、API 密钥或 sayit 是否正常（实例必须在运行）"
+    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "使用上述设置朗读一段短文本（保存前也可）：显示服务器、API 密钥或 sayit 是否正常（实例必须在运行）",
+    "Conversation partner": "对话对象",
+    "smart-text2command switches and reads the devices released in its settings, in German and English only. The agent PIN applies to both.": "smart-text2command 仅支持德语和英语，可开关和读取在其设置中授权的设备。智能体 PIN 对两者均有效。",
+    "AI agent (ioBroker.pi-agent)": "AI 智能体 (ioBroker.pi-agent)",
+    "Device commands without AI (ioBroker.smart-text2command)": "无需 AI 的设备命令 (ioBroker.smart-text2command)",
+    "Instance of ioBroker.smart-text2command": "ioBroker.smart-text2command 实例"
 }

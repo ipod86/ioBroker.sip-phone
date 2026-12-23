@@ -1,8 +1,21 @@
 {
     "common": {
         "name": "sip-phone",
-        "version": "0.1.7",
+        "version": "0.1.8",
         "news": {
+            "0.1.8": {
+                "en": "Phone conversations without AI: commands for devices through ioBroker.smart-text2command (German and English)",
+                "de": "Telefongespräche ohne KI: Gerätebefehle über ioBroker.smart-text2command (Deutsch und Englisch)",
+                "ru": "Разговоры по телефону без ИИ: команды устройствам через ioBroker.smart-text2command (немецкий и английский)",
+                "pt": "Conversas telefónicas sem IA: comandos para dispositivos através do ioBroker.smart-text2command (alemão e inglês)",
+                "nl": "Telefoongesprekken zonder AI: opdrachten voor apparaten via ioBroker.smart-text2command (Duits en Engels)",
+                "fr": "Conversations téléphoniques sans IA : commandes d'appareils via ioBroker.smart-text2command (allemand et anglais)",
+                "it": "Conversazioni telefoniche senza IA: comandi ai dispositivi tramite ioBroker.smart-text2command (tedesco e inglese)",
+                "es": "Conversaciones telefónicas sin IA: órdenes a dispositivos a través de ioBroker.smart-text2command (alemán e inglés)",
+                "pl": "Rozmowy telefoniczne bez AI: polecenia dla urządzeń przez ioBroker.smart-text2command (niemiecki i angielski)",
+                "uk": "Телефонні розмови без ШІ: команди пристроям через ioBroker.smart-text2command (німецька та англійська)",
+                "zh-cn": "无需 AI 的电话对话：通过 ioBroker.smart-text2command 控制设备（德语和英语）"
+            },
             "0.1.7": {
                 "en": "Speech output through ioBroker.sayit (5.10 or newer) with its voices; Blockly blocks: call, call and ask for a key, send keys, hang up, call result",
                 "de": "Sprachausgabe über ioBroker.sayit (ab 5.10) mit dessen Stimmen; Blockly-Bausteine: anrufen, anrufen und Taste abfragen, Tasten senden, auflegen, Anrufergebnis",
@@ -80,19 +93,6 @@
                 "pl": "Przetłumaczono ostatnie etykiety, które były jeszcze po angielsku; zadania w tle (rozłączenie, ponowna rejestracja) zapisują swoje błędy w logu",
                 "uk": "Перекладено останні підписи, що лишалися англійською; фонові завдання (відбій, повторна реєстрація) записують свої помилки в лог",
                 "zh-cn": "翻译了最后仍为英文的标签；后台任务（挂断、重新注册）会记录其错误"
-            },
-            "0.1.1": {
-                "en": "Calls to talk with the AI agent (call with agent: true, optionally \"1 to talk, 2 to decline\" first); ask can hand the call over to the agent with a key; contacts: call people by name, greeted by name; the agent cannot switch off the PIN",
-                "de": "Anrufe zum Gespräch mit dem KI-Agenten (call mit agent: true, wahlweise zuerst „1 zum Sprechen, 2 zum Ablehnen“); ask kann den Anruf per Taste an den Agenten übergeben; Kontakte: Anruf per Name, Begrüßung mit Namen; der Agent kann die PIN nicht abschalten",
-                "ru": "Звонки для разговора с ИИ-агентом (call с agent: true, по желанию сначала «1 — разговор, 2 — отклонить»); ask может передать звонок агенту по клавише; контакты: звонок по имени, приветствие по имени; агент не может отключить ПИН",
-                "pt": "Chamadas para falar com o agente de IA (call com agent: true, opcionalmente primeiro \"1 para falar, 2 para recusar\"); ask pode passar a chamada ao agente com uma tecla; contactos: chamar pessoas pelo nome, saudadas pelo nome; o agente não pode desligar o PIN",
-                "nl": "Gesprekken met de AI-agent (call met agent: true, optioneel eerst \"1 om te praten, 2 om te weigeren\"); ask kan het gesprek met een toets aan de agent overdragen; contacten: personen op naam bellen, begroeting met naam; de agent kan de pincode niet uitschakelen",
-                "fr": "Appels pour parler avec l'agent IA (call avec agent: true, en option d'abord « 1 pour parler, 2 pour refuser ») ; ask peut transférer l'appel à l'agent par une touche ; contacts : appeler par le nom, salutation par le nom ; l'agent ne peut pas désactiver le code PIN",
-                "it": "Chiamate per parlare con l'agente IA (call con agent: true, facoltativamente prima \"1 per parlare, 2 per rifiutare\"); ask può passare la chiamata all'agente con un tasto; contatti: chiamare per nome, saluto con il nome; l'agente non può disattivare il PIN",
-                "es": "Llamadas para hablar con el agente de IA (call con agent: true, opcionalmente primero \"1 para hablar, 2 para rechazar\"); ask puede pasar la llamada al agente con una tecla; contactos: llamar por nombre, saludo por nombre; el agente no puede desactivar el PIN",
-                "pl": "Połączenia do rozmowy z agentem AI (call z agent: true, opcjonalnie najpierw „1 – rozmowa, 2 – odrzuć”); ask może przekazać połączenie agentowi klawiszem; kontakty: dzwonienie po nazwie, powitanie po imieniu; agent nie może wyłączyć PIN-u",
-                "uk": "Дзвінки для розмови з ШІ-агентом (call з agent: true, за бажанням спершу «1 — розмова, 2 — відхилити»); ask може передати дзвінок агенту клавішею; контакти: дзвінок за ім'ям, привітання на ім'я; агент не може вимкнути ПІН",
-                "zh-cn": "与 AI 助手通话的呼叫（call 加 agent: true，可先询问“按 1 通话，按 2 拒绝”）；ask 可通过按键把通话转给助手；联系人：按名称呼叫并以名字问候；助手无法关闭 PIN"
             }
         },
         "titleLang": {
@@ -222,7 +222,9 @@
         "incomingRules": [],
         "agentPin": "",
         "incomingDefault": "ignore",
+        "talkPartner": "pi-agent",
         "agentInstance": "pi-agent.0",
+        "textCommandInstance": "smart-text2command.0",
         "agentInstructions": "",
         "sttProvider": "voice",
         "sttFallback": "none",

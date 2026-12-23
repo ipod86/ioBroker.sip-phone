@@ -1,7 +1,8 @@
 /*
  * ioBroker.sip-phone: a lightweight SIP phone without Asterisk or Docker. It registers as an IP phone at the
  * FRITZ!Box, calls numbers, speaks text (TTS of ioBroker.voice) or plays audio, waits for a confirmation digit or
- * word, and takes incoming calls for a conversation with the AI agent (pi-agent).
+ * word, and takes incoming calls for a conversation with the AI agent (pi-agent) or for commands to
+ * ioBroker.smart-text2command.
  */
 
 import * as utils from '@iobroker/adapter-core';
@@ -31,6 +32,7 @@ import {
     type Transcriber,
 } from './lib/speech';
 import { helpAnswer } from './lib/help';
+import { textCommandAsker, textCommandSpeaks } from './lib/text-command';
 import { loadFile, synthesize, type MediaHost } from './lib/media';
 import { findSelectOptions } from './lib/sayit';
 import {
@@ -321,6 +323,17 @@ class SipPhone extends utils.Adapter {
         const contact = this.phone?.contactOf(call.number);
         const person = context?.name || contact?.name || '';
         const language = (rule.language || contact?.language || this.systemLanguage || 'en').trim().toLowerCase();
+        const textCommand =
+            this.config.talkPartner === 'smart-text2command'
+                ? String(this.config.textCommandInstance || 'smart-text2command.0')
+                : '';
+        if (textCommand && !textCommandSpeaks(language)) {
+            this.log.warn(
+                `Call with ${call.number || 'anonymous'}: ${textCommand} understands only German and English, not "${language}"`,
+            );
+            await this.sayAndHangUp(call, phrasesFor(language).languageUnsupported, language, timers);
+            return;
+        }
         // an outgoing call has greeted the person already: the PIN prompt goes without "hello, this is ioBroker"
         const prompt = context ? phrasesFor(language).pinOnly : undefined;
         if (rule.pin !== false && !(await this.pinPassed(call, language, timers, prompt))) {
@@ -350,6 +363,38 @@ class SipPhone extends utils.Adapter {
             .filter(Boolean)
             .join(' ');
         const gender = this.voiceRow(language).gender;
+        const askAgent = async (
+            text: string,
+            o: { conversation: string; language: string; requestId: string },
+        ): Promise<AgentAnswer> => {
+            const res = (await this.sendToAsync(
+                agent,
+                'ask',
+                {
+                    text,
+                    conversation: o.conversation,
+                    language: o.language,
+                    instructions: [
+                        instructions,
+                        genderNote(this.voiceRow(o.language || language).gender, o.language || language),
+                    ]
+                        .filter(Boolean)
+                        .join(' '),
+                    requestId: o.requestId,
+                },
+                { timeout: 120_000 },
+            )) as (AgentAnswer & { error?: string }) | null | undefined;
+            if (!res || res.error || typeof res.answer !== 'string') {
+                throw new Error(res?.error || `no answer of ${agent} (is it running?)`);
+            }
+            return { answer: res.answer, language: res.language || undefined };
+        };
+        const ask = textCommand
+            ? textCommandAsker(
+                  (i, command, message, opts) => this.sendToAsync(i, command, message as ioBroker.MessagePayload, opts),
+                  textCommand,
+              )
+            : askAgent;
         await this.setState('call.heard', '', true);
         await this.setState('call.answer', '', true);
         await runDialog(
@@ -359,29 +404,7 @@ class SipPhone extends utils.Adapter {
                 log: this.log,
                 speak: (text, lang) => this.loadAudio({ text, language: lang }),
                 stt: this.transcriber(),
-                ask: async (text, o) => {
-                    const res = (await this.sendToAsync(
-                        agent,
-                        'ask',
-                        {
-                            text,
-                            conversation: o.conversation,
-                            language: o.language,
-                            instructions: [
-                                instructions,
-                                genderNote(this.voiceRow(o.language || language).gender, o.language || language),
-                            ]
-                                .filter(Boolean)
-                                .join(' '),
-                            requestId: o.requestId,
-                        },
-                        { timeout: 120_000 },
-                    )) as (AgentAnswer & { error?: string }) | null | undefined;
-                    if (!res || res.error || typeof res.answer !== 'string') {
-                        throw new Error(res?.error || `no answer of ${agent} (is it running?)`);
-                    }
-                    return { answer: res.answer, language: res.language || undefined };
-                },
+                ask,
                 onTurn: t => {
                     void this.background(this.setState('call.heard', t.heard, true));
                     if (t.answer !== undefined) {
@@ -399,6 +422,20 @@ class SipPhone extends utils.Adapter {
                 idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
             },
         );
+    }
+
+    /** Says one sentence and ends the call. */
+    private async sayAndHangUp(call: Call, text: string, language: string, timers: Timers): Promise<void> {
+        await new Promise<void>(resolve => timers.setTimeout(() => resolve(), 300)); // the handset comes to the ear
+        try {
+            const pcm = await this.loadAudio({ text, language });
+            if (call.state === 'connected') {
+                await call.rtp?.play(concat(pcm, silence(200)));
+            }
+        } catch (e) {
+            this.log.debug(`Call with ${call.number}: ${(e as Error).message}`);
+        }
+        await call.hangup();
     }
 
     /**

@@ -116,5 +116,10 @@
     "Voice of sayit (empty = by the language of the call)": "Voce di sayit (vuoto = in base alla lingua della chiamata)",
     "Voices with a key (Amazon Polly, Yandex …) need the key in the settings of sayit. Most voices of sayit are online services: the text goes to them.": "Le voci con chiave (Amazon Polly, Yandex …) richiedono la chiave nelle impostazioni di sayit. La maggior parte delle voci di sayit sono servizi online: il testo viene inviato a loro.",
     "Used when the server or sayit does not answer or reports an error.": "Usato quando il server o sayit non risponde o segnala un errore.",
-    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "Pronuncia un breve testo con i valori sopra, anche prima di salvare: mostra se il server, la chiave API o sayit funzionano (l’istanza deve essere in esecuzione)"
+    "Speaks a short text with the values above, also before saving: shows whether the server, the API key or sayit work (the instance must run)": "Pronuncia un breve testo con i valori sopra, anche prima di salvare: mostra se il server, la chiave API o sayit funzionano (l’istanza deve essere in esecuzione)",
+    "Conversation partner": "Interlocutore",
+    "smart-text2command switches and reads the devices released in its settings, in German and English only. The agent PIN applies to both.": "smart-text2command comanda e legge i dispositivi autorizzati nelle sue impostazioni, solo in tedesco e inglese. Il PIN dell'agente vale per entrambi.",
+    "AI agent (ioBroker.pi-agent)": "Agente IA (ioBroker.pi-agent)",
+    "Device commands without AI (ioBroker.smart-text2command)": "Comandi ai dispositivi senza IA (ioBroker.smart-text2command)",
+    "Instance of ioBroker.smart-text2command": "Istanza di ioBroker.smart-text2command"
 }
