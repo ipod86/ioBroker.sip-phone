@@ -1,5 +1,10 @@
 # Older changes
 
+### 0.1.2 (2026-12-13)
+
+- (@sadam6752-tech) The last labels that were still in English are translated
+- (@sadam6752-tech) Background tasks (hang up, registration retry) log their errors
+
 ### 0.1.1 (2026-12-12)
 
 - (@sadam6752-tech) `ask` can hand the call over to the AI agent: with `agent: '9'` the key 9 starts a conversation about the message (after the agent PIN)
