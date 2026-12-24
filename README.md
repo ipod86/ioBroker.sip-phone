@@ -223,6 +223,22 @@ admin), turned into text with the speech recognition of the tab Conversation, li
 when set, sent to Telegram with the text and the recording (MP3). Older messages beyond "Keep messages" (default 50)
 are deleted with their files. A caller who says nothing leaves no message.
 
+**Listening by phone:** call the adapter from a number whose rule has the action **Talk with the agent** (above a `*` rule
+of the answering machine: the first matching rule wins). After the PIN the greeting says how many new messages there are;
+key **3** plays them at any time during the conversation, oldest first, with caller, date and time; key **9** skips the
+rest of the greeting and leads straight to the agent (speaking after the greeting works without a key, too).
+
+| Key | During or after a message | At the end |
+| --- | --- | --- |
+| `1` | repeat | play the old messages |
+| `2` | next message | |
+| `5` | delete | |
+| `9` | back to the agent | back to the agent |
+
+A message played to its end or skipped with `2` counts as heard; after hanging up in the middle it stays new. Without a
+key at the end the phone says goodbye. The messages are never played without the agent PIN, also when the rule itself
+asks for none; without an agent PIN in the settings key 3 is not offered.
+
 ## Blockly
 
 The category **SendTo** of the Blockly editor has blocks for the phone:
@@ -271,7 +287,8 @@ other than the registrar is ignored.
 
 ### **WORK IN PROGRESS**
 
-- (ipod86) Answering machine: answers after a ring time, greeting or AI agent, recording with text, list in states, notice to Telegram
+- (@ipod86) Answering machine: answers after a ring time, greeting or AI agent, recording with text, list in states, notice to Telegram
+- (@sadam6752-tech) Answering machine: listen to the messages by phone with key 3 after the PIN
 
 ### 0.1.8 (2026-12-23)
 

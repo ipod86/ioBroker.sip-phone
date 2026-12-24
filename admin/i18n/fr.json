@@ -144,5 +144,7 @@
     "Only to this user (empty = all)": "Seulement à cet utilisateur (vide = tous)",
     "User name or first name as in the Telegram adapter": "Nom d'utilisateur ou prénom comme dans l'adaptateur Telegram",
     "Send the recording too": "Envoyer aussi l'enregistrement",
-    "Keep messages (older ones are deleted)": "Conserver les messages (les plus anciens sont supprimés)"
+    "Keep messages (older ones are deleted)": "Conserver les messages (les plus anciens sont supprimés)",
+    "Listen to the messages by phone (key 3)": "Écouter les messages par téléphone (touche 3)",
+    "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered.": "Appelez depuis un numéro dont l'action est de parler avec l'agent : après le code PIN, la touche 3 lit les nouveaux messages. Sans code PIN de l'agent (onglet Appels entrants), ce n'est pas proposé."
 }

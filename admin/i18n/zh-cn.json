@@ -144,5 +144,7 @@
     "Only to this user (empty = all)": "仅发送给此用户（留空 = 所有人）",
     "User name or first name as in the Telegram adapter": "与 Telegram 适配器中一致的用户名或名字",
     "Send the recording too": "同时发送录音",
-    "Keep messages (older ones are deleted)": "保留留言数（较旧的将被删除）"
+    "Keep messages (older ones are deleted)": "保留留言数（较旧的将被删除）",
+    "Listen to the messages by phone (key 3)": "通过电话收听留言（按键 3）",
+    "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered.": "从操作为“与代理对话”的号码拨打：输入 PIN 后按 3 播放新留言。未设置代理 PIN（来电选项卡）时不提供此功能。"
 }

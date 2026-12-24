@@ -144,5 +144,7 @@
     "Only to this user (empty = all)": "Лише цьому користувачу (порожньо = всім)",
     "User name or first name as in the Telegram adapter": "Ім'я користувача або ім'я, як в адаптері Telegram",
     "Send the recording too": "Надсилати й запис",
-    "Keep messages (older ones are deleted)": "Зберігати повідомлення (старіші видаляються)"
+    "Keep messages (older ones are deleted)": "Зберігати повідомлення (старіші видаляються)",
+    "Listen to the messages by phone (key 3)": "Прослуховувати повідомлення телефоном (клавіша 3)",
+    "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered.": "Зателефонуйте з номера, для якого вибрано розмову з агентом: після PIN клавіша 3 відтворює нові повідомлення. Без PIN агента (вкладка «Вхідні дзвінки») не пропонується."
 }

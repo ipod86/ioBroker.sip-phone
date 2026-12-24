@@ -144,5 +144,7 @@
     "Only to this user (empty = all)": "Only to this user (empty = all)",
     "User name or first name as in the Telegram adapter": "User name or first name as in the Telegram adapter",
     "Send the recording too": "Send the recording too",
-    "Keep messages (older ones are deleted)": "Keep messages (older ones are deleted)"
+    "Keep messages (older ones are deleted)": "Keep messages (older ones are deleted)",
+    "Listen to the messages by phone (key 3)": "Listen to the messages by phone (key 3)",
+    "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered.": "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered."
 }

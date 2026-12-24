@@ -144,5 +144,7 @@
     "Only to this user (empty = all)": "Alleen naar deze gebruiker (leeg = iedereen)",
     "User name or first name as in the Telegram adapter": "Gebruikersnaam of voornaam zoals in de Telegram-adapter",
     "Send the recording too": "Opname ook meesturen",
-    "Keep messages (older ones are deleted)": "Berichten bewaren (oudere worden verwijderd)"
+    "Keep messages (older ones are deleted)": "Berichten bewaren (oudere worden verwijderd)",
+    "Listen to the messages by phone (key 3)": "Berichten per telefoon beluisteren (toets 3)",
+    "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered.": "Bel vanaf een nummer met de actie om met de agent te praten: na de pincode speelt toets 3 de nieuwe berichten af. Zonder agent-pincode (tabblad Inkomende oproepen) wordt dit niet aangeboden."
 }

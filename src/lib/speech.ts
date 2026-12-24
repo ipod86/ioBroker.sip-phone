@@ -420,6 +420,34 @@ export interface Phrases {
     voicemailNotice: string;
     /** A caller without number */
     unknownCaller: string;
+    /** Listening to the answering machine on the phone */
+    mailbox: {
+        /** For the name of the month */
+        locale: string;
+        /** Offer in the greeting of the conversation */
+        offer: string;
+        /** After the key for the agent: the caller can speak now */
+        listening: string;
+        /** {n} new messages */
+        count: string;
+        /** {n}, {who} and {when} are replaced */
+        message: string;
+        today: string;
+        yesterday: string;
+        /** {date} is replaced */
+        date: string;
+        /** {day}, {h} and {m} are replaced */
+        time: string;
+        /** The keys, said once after the first message */
+        keys: string;
+        deleted: string;
+        unavailable: string;
+        noNew: string;
+        noMore: string;
+        noMoreOld: string;
+        offerOld: string;
+        offerAgent: string;
+    };
 }
 
 const PHRASES: Record<string, Phrases> = {
@@ -449,6 +477,25 @@ const PHRASES: Record<string, Phrases> = {
             'Hallo, hier ist der KI-Anrufbeantworter, im Moment ist leider niemand erreichbar. Ich nehme gern eine Nachricht auf, das Gespräch wird aufgezeichnet. Mit wem spreche ich?',
         voicemailNotice: 'Neue Nachricht auf dem Anrufbeantworter von {who} ({seconds} s)',
         unknownCaller: 'unbekannt',
+        mailbox: {
+            locale: 'de-DE',
+            offer: 'Für den Anrufbeantworter drücke die 3, für den Assistenten die 9.',
+            listening: 'Ich höre.',
+            count: 'Neue Nachrichten auf dem Anrufbeantworter: {n}.',
+            message: 'Nachricht {n}, von {who}, {when}.',
+            today: 'heute',
+            yesterday: 'gestern',
+            date: 'am {date}',
+            time: '{day} um {h} Uhr {m}',
+            keys: 'Wiederholen mit der 1, weiter mit der 2, löschen mit der 5, zum Assistenten mit der 9.',
+            deleted: 'Gelöscht.',
+            unavailable: 'Die Aufnahme ist nicht verfügbar.',
+            noNew: 'Es gibt keine neuen Nachrichten.',
+            noMore: 'Keine weiteren neuen Nachrichten.',
+            noMoreOld: 'Das waren alle Nachrichten.',
+            offerOld: 'Für die alten Nachrichten drücke die 1.',
+            offerAgent: 'Für den Assistenten drücke die 9, oder lege einfach auf.',
+        },
     },
     en: {
         greeting: 'Hello, this is ioBroker. What can I do for you?',
@@ -476,6 +523,25 @@ const PHRASES: Record<string, Phrases> = {
             'Hello, this is the AI answering machine, nobody can take your call right now. I will gladly take a message, this call is recorded. Who am I speaking with?',
         voicemailNotice: 'New message on the answering machine from {who} ({seconds} s)',
         unknownCaller: 'unknown',
+        mailbox: {
+            locale: 'en-GB',
+            offer: 'For the answering machine press 3, for the assistant press 9.',
+            listening: 'I am listening.',
+            count: 'New messages on the answering machine: {n}.',
+            message: 'Message {n}, from {who}, {when}.',
+            today: 'today',
+            yesterday: 'yesterday',
+            date: 'on {date}',
+            time: '{day} at {h}:{m}',
+            keys: 'Press 1 to repeat, 2 for the next one, 5 to delete, 9 for the assistant.',
+            deleted: 'Deleted.',
+            unavailable: 'The recording is not available.',
+            noNew: 'There are no new messages.',
+            noMore: 'No more new messages.',
+            noMoreOld: 'Those were all messages.',
+            offerOld: 'For the old messages press 1.',
+            offerAgent: 'For the assistant press 9, or just hang up.',
+        },
     },
     ru: {
         greeting: 'Здравствуйте, это ioBroker. Чем могу помочь?',
@@ -502,7 +568,26 @@ const PHRASES: Record<string, Phrases> = {
         voicemailAgentGreeting:
             'Здравствуйте, это автоответчик с искусственным интеллектом, сейчас никто не может ответить. Я приму сообщение, разговор записывается. С кем я говорю?',
         voicemailNotice: 'Новое сообщение на автоответчике от {who} ({seconds} с)',
-        unknownCaller: 'неизвестный',
+        unknownCaller: 'неизвестный номер',
+        mailbox: {
+            locale: 'ru-RU',
+            offer: 'Чтобы прослушать автоответчик, нажмите 3, чтобы перейти к помощнику, нажмите 9.',
+            listening: 'Слушаю вас.',
+            count: 'Новых сообщений на автоответчике: {n}.',
+            message: 'Сообщение {n}, {who}, {when}.',
+            today: 'сегодня',
+            yesterday: 'вчера',
+            date: '{date}',
+            time: '{day} в {h}:{m}',
+            keys: 'Повторить — 1, дальше — 2, удалить — 5, перейти к помощнику — 9.',
+            deleted: 'Удалено.',
+            unavailable: 'Запись недоступна.',
+            noNew: 'Новых сообщений нет.',
+            noMore: 'Больше новых сообщений нет.',
+            noMoreOld: 'Это были все сообщения.',
+            offerOld: 'Чтобы прослушать старые, нажмите 1.',
+            offerAgent: 'Чтобы перейти к помощнику, нажмите 9, или просто положите трубку.',
+        },
     },
 };
 

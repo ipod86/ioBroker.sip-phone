@@ -18,7 +18,7 @@ import {
     type IncomingRule,
     type TalkContext,
 } from './lib/phone';
-import { runDialog, type AgentAnswer } from './lib/dialog';
+import { runDialog, type AgentAnswer, type DialogDeps } from './lib/dialog';
 import { getCredentials } from '@iobroker/adapter-core/credentials';
 import { keySourceOf, resolveApiKey } from './lib/api-key';
 import {
@@ -34,6 +34,7 @@ import {
     toWav,
     type Transcriber,
 } from './lib/speech';
+import { AGENT_KEY, MAILBOX_KEY, mailboxOffer, runMailbox } from './lib/mailbox';
 import { helpAnswer } from './lib/help';
 import { textCommandAsker, textCommandSpeaks } from './lib/text-command';
 import { loadFile, synthesize, type MediaHost } from './lib/media';
@@ -436,30 +437,89 @@ class SipPhone extends utils.Adapter {
             : askAgent;
         await this.setState('call.heard', '', true);
         await this.setState('call.answer', '', true);
-        await runDialog(
-            call,
-            {
-                timers,
-                log: this.log,
-                speak: (text, lang) => this.loadAudio({ text, language: lang }),
-                stt: this.transcriber(),
-                ask,
-                onTurn: t => {
-                    void this.background(this.setState('call.heard', t.heard, true));
-                    if (t.answer !== undefined) {
-                        void this.background(this.setState('call.answer', t.answer, true));
-                    }
-                },
+        const greeting =
+            String(rule.greeting || '').trim() ||
+            (person ? greetingFor(language, person) : phrasesFor(language).greeting);
+        // only for callers, and only with a PIN: the messages are private and a caller number can be faked
+        const pin = pinOf(this.config.agentPin);
+        const mailbox = !context && !!pin && (await this.mailboxUsed());
+        let pinTyped = rule.pin !== false;
+        const dialogDeps: DialogDeps = {
+            timers,
+            log: this.log,
+            speak: (text, lang) => this.loadAudio({ text, language: lang }),
+            stt: this.transcriber(),
+            ask,
+            onTurn: t => {
+                void this.background(this.setState('call.heard', t.heard, true));
+                if (t.answer !== undefined) {
+                    void this.background(this.setState('call.answer', t.answer, true));
+                }
             },
-            {
+        };
+        for (let round = 0; call.state === 'connected'; round++) {
+            const offer = mailbox && round === 0 ? mailboxOffer(await this.unreadMessages(), language) : '';
+            const end = await runDialog(call, dialogDeps, {
                 language,
-                greeting: String(rule.greeting || '').trim() || (person ? greetingFor(language, person) : ''),
+                greeting: [greeting, offer].filter(Boolean).join(' '),
+                leaveKey: mailbox ? MAILBOX_KEY : undefined,
+                skipKey: mailbox ? AGENT_KEY : undefined,
+                requestPrefix: round ? `${call.id}-${round}` : undefined,
                 // the gender of the voice is part of the key: the earlier answers in the other gender would keep the
                 // agent in that gender, so a new gender starts a conversation of its own
                 conversation: `phone:${call.number || 'anonymous'}${gender ? `-${gender}` : ''}`,
                 endSilenceMs: int(this.config.endSilenceMs, 300, 3000, 700),
                 idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
+            });
+            if (end !== 'left') {
+                return;
+            }
+            // a rule without PIN lets the caller talk to the agent, not listen to the messages
+            if (!pinTyped && !(await this.pinPassed(call, language, timers, phrasesFor(language).pinOnly))) {
+                return;
+            }
+            pinTyped = true;
+            if ((await this.mailbox(call, language, timers)) !== 'agent') {
+                return;
+            }
+        }
+    }
+
+    /** Is there an answering machine to listen to: a rule uses it, or messages are left */
+    private async mailboxUsed(): Promise<boolean> {
+        if (this.config.voicemailListen === false) {
+            return false;
+        }
+        return (
+            this.config.incomingDefault === 'voicemail' ||
+            rulesOf(this.config.incomingRules).some(r => r.action === 'voicemail') ||
+            messagesOf((await this.getStateAsync('voicemail.messages'))?.val).length > 0
+        );
+    }
+
+    private async unreadMessages(): Promise<number> {
+        return messagesOf((await this.getStateAsync('voicemail.messages'))?.val).filter(m => m.unread).length;
+    }
+
+    /** The caller listens to the messages of the answering machine. */
+    private mailbox(call: Call, language: string, timers: Timers): Promise<'agent' | 'ended'> {
+        this.log.info(`Call with ${call.number || 'anonymous'}: listens to the answering machine`);
+        return runMailbox(
+            call,
+            {
+                timers,
+                log: this.log,
+                speak: (text, lang) => this.loadAudio({ text, language: lang }),
+                load: m => this.loadAudio({ file: `iobfile://${this.namespace}/${m.file}` }),
+                list: async () => messagesOf((await this.getStateAsync('voicemail.messages'))?.val),
+                heard: id =>
+                    this.changeMessages(list => ({
+                        list: list.map(x => (x.id === id ? { ...x, unread: false } : x)),
+                        removed: [],
+                    })),
+                remove: id => this.changeMessages(list => removeMessages(list, id)),
             },
+            { language },
         );
     }
 

@@ -47,6 +47,12 @@ export interface DialogOptions {
     allowHangup?: boolean;
     /** Lowest level that counts as speech (default of the VAD: 400); lower for short answers of strangers */
     minLevel?: number;
+    /** A key that leaves the conversation at any time (answering machine); runDialog returns it */
+    leaveKey?: string;
+    /** A key that skips the rest of the greeting: the caller can speak at once */
+    skipKey?: string;
+    /** Start of the request ids, when a call has more than one conversation (default: the id of the call) */
+    requestPrefix?: string;
 }
 
 /** Waits, with the adapter's timers. */
@@ -55,19 +61,37 @@ function delay(timers: Timers, ms: number): Promise<void> {
 }
 
 /**
- * Runs the conversation until either side hangs up.
+ * Runs the conversation until either side hangs up, or the caller presses the leave key.
+ *
+ * @returns 'left' after the leave key (the call goes on), else 'ended'
  */
-export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions): Promise<void> {
+export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions): Promise<'ended' | 'left'> {
     const { timers, log } = deps;
     const phrases = phrasesFor(o.language);
     let turn = 0;
     const connected = (): boolean => call.state === 'connected';
+    const leave = { pressed: false, now: (): void => undefined };
+    const leaving = new Promise<null>(resolve => (leave.now = () => resolve(null)));
+    const greeting = { playing: true, skipped: false };
+    const left = (): boolean => leave.pressed && connected();
+    const onDigit = (d: string): void => {
+        if (o.leaveKey && d === o.leaveKey && !leave.pressed) {
+            leave.pressed = true;
+            leave.now();
+            call.rtp?.stopPlaying();
+        } else if (o.skipKey && d === o.skipKey && greeting.playing && !greeting.skipped) {
+            greeting.skipped = true;
+            call.rtp?.stopPlaying();
+        }
+    };
     const say = async (text: string, language = o.language): Promise<void> => {
-        if (!connected()) {
+        if (!connected() || leave.pressed) {
             return;
         }
         const pcm = await deps.speak(text, language);
-        await call.rtp?.play(concat(pcm, silence(200)));
+        if (!leave.pressed && !(greeting.playing && greeting.skipped)) {
+            await call.rtp?.play(concat(pcm, silence(200)));
+        }
     };
     const goodbye = async (): Promise<void> => {
         try {
@@ -77,20 +101,30 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
         }
         await call.hangup();
     };
+    call.on('dtmf', onDigit);
     try {
         await delay(timers, 300); // the handset comes to the ear
-        await say(o.greeting || phrases.greeting);
+        if (!greeting.skipped) {
+            await say(o.greeting || phrases.greeting);
+        }
+        greeting.playing = false;
+        if (greeting.skipped) {
+            await say(phrases.mailbox.listening);
+        }
         let lastWord = Date.now();
         while (connected()) {
-            const left = o.idleHangupSec * 1000 - (Date.now() - lastWord);
-            if (left <= 0) {
+            if (left()) {
+                return 'left';
+            }
+            const rest = o.idleHangupSec * 1000 - (Date.now() - lastWord);
+            if (rest <= 0) {
                 log.info(`Call with ${call.number}: ${o.idleHangupSec} s without a word, hanging up`);
                 await goodbye();
-                return;
+                return 'ended';
             }
             const heard = await listen(call, {
                 timers,
-                waitMs: left,
+                waitMs: rest,
                 ignoreMs: 150,
                 vad: {
                     endSilenceMs: o.endSilenceMs,
@@ -98,7 +132,7 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
                 },
             });
             if (heard.kind === 'ended') {
-                return;
+                return 'ended';
             }
             if (heard.kind === 'silence') {
                 continue;
@@ -107,6 +141,11 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
             let text = '';
             const t0 = Date.now();
             if (heard.kind === 'digit') {
+                if (o.skipKey && heard.digit === o.skipKey) {
+                    await say(phrases.mailbox.listening);
+                    lastWord = Date.now();
+                    continue;
+                }
                 // digits answer a question of the agent: 1 = yes, 2 = no
                 if (heard.digit !== '1' && heard.digit !== '2') {
                     continue;
@@ -129,22 +168,30 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
             if (isGoodbye(text)) {
                 deps.onTurn?.({ heard: text });
                 await goodbye();
-                return;
+                return 'ended';
             }
             deps.onTurn?.({ heard: text });
             turn++;
             const t1 = Date.now();
             let answer: AgentAnswer;
             try {
-                answer = await whileWaiting(
+                const reached = await whileWaiting(
                     call,
                     timers,
-                    deps.ask(text, {
-                        conversation: o.conversation,
-                        language: o.language,
-                        requestId: `${call.id}-${turn}`,
-                    }),
+                    // the leave key does not wait for the agent
+                    Promise.race([
+                        leaving,
+                        deps.ask(text, {
+                            conversation: o.conversation,
+                            language: o.language,
+                            requestId: `${o.requestPrefix || call.id}-${turn}`,
+                        }),
+                    ]),
                 );
+                if (!reached) {
+                    continue; // left
+                }
+                answer = reached;
             } catch (e) {
                 log.warn(`Agent: ${(e as Error).message}`);
                 await say(phrases.failed);
@@ -158,7 +205,7 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
             if (!reply) {
                 if (hangUp) {
                     await call.hangup();
-                    return;
+                    return 'ended';
                 }
                 continue;
             }
@@ -168,12 +215,12 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
                 `Turn ${turn} with ${call.number}: speech recognition ${sttMs} ms, agent ${agentMs} ms, ` +
                     `speech ${Date.now() - t2} ms`,
             );
-            if (connected()) {
+            if (connected() && !leave.pressed) {
                 await call.rtp?.play(concat(pcm, silence(200)));
             }
             if (hangUp) {
                 await call.hangup();
-                return;
+                return 'ended';
             }
             lastWord = Date.now();
         }
@@ -182,7 +229,10 @@ export async function runDialog(call: Call, deps: DialogDeps, o: DialogOptions):
             log.warn(`Call with ${call.number}: ${(e as Error).message}`);
             await call.hangup();
         }
+    } finally {
+        call.removeListener('dtmf', onDigit);
     }
+    return 'ended';
 }
 
 /**

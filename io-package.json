@@ -234,6 +234,7 @@
         "voicemailNotifyUser": "",
         "voicemailNotifyAudio": true,
         "voicemailKeep": 50,
+        "voicemailListen": true,
         "talkPartner": "pi-agent",
         "agentInstance": "pi-agent.0",
         "textCommandInstance": "smart-text2command.0",
