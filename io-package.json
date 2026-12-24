@@ -1,8 +1,21 @@
 {
     "common": {
         "name": "sip-phone",
-        "version": "0.1.8",
+        "version": "0.1.9",
         "news": {
+            "0.1.9": {
+                "en": "Answering machine: greeting, recording with text, notice to Telegram, listening by phone (key 3 after the PIN); thanks to ipod86",
+                "de": "Anrufbeantworter: Ansage, Aufnahme mit Text, Hinweis an Telegram, Abhören per Telefon (Taste 3 nach der PIN); danke an ipod86",
+                "ru": "Автоответчик: приветствие, запись с текстом, уведомление в Telegram, прослушивание по телефону (клавиша 3 после PIN); спасибо ipod86",
+                "pt": "Atendedor de chamadas: saudação, gravação com texto, aviso no Telegram, audição por telefone (tecla 3 após o PIN); obrigado a ipod86",
+                "nl": "Antwoordapparaat: begroeting, opname met tekst, melding naar Telegram, afluisteren via de telefoon (toets 3 na de pincode); dank aan ipod86",
+                "fr": "Répondeur : annonce, enregistrement avec texte, avis sur Telegram, écoute par téléphone (touche 3 après le code PIN) ; merci à ipod86",
+                "it": "Segreteria telefonica: saluto, registrazione con testo, avviso su Telegram, ascolto per telefono (tasto 3 dopo il PIN); grazie a ipod86",
+                "es": "Contestador: saludo, grabación con texto, aviso a Telegram, escucha por teléfono (tecla 3 después del PIN); gracias a ipod86",
+                "pl": "Automatyczna sekretarka: powitanie, nagranie z tekstem, powiadomienie w Telegramie, odsłuch przez telefon (klawisz 3 po kodzie PIN); podziękowania dla ipod86",
+                "uk": "Автовідповідач: привітання, запис із текстом, сповіщення в Telegram, прослуховування телефоном (клавіша 3 після PIN); дякуємо ipod86",
+                "zh-cn": "电话答录机：问候语、录音及文字、Telegram 通知、通过电话收听（输入 PIN 后按 3 键）；感谢 ipod86"
+            },
             "0.1.8": {
                 "en": "Phone conversations without AI: commands for devices through ioBroker.smart-text2command (German and English)",
                 "de": "Telefongespräche ohne KI: Gerätebefehle über ioBroker.smart-text2command (Deutsch und Englisch)",
@@ -80,19 +93,6 @@
                 "pl": "Cyfry PIN-u agenta nie pojawiają się już w call.dtmf; typ połączenia cloud (opcjonalne usługi mowy); podczas tworzenia mowy nie może już ruszyć drugie połączenie; nieudany start jest ponawiany co minutę; dłuższy czas zatrzymania; test mowy wysyła zapisany klucz tylko na zapisany adres",
                 "uk": "Цифри PIN агента більше не потрапляють у call.dtmf; тип підключення cloud (необов'язкові мовні сервіси); поки створюється мовлення, другий дзвінок більше не почнеться; невдалий запуск повторюється щохвилини; більше часу на зупинку; тест мовлення надсилає збережений ключ лише на збережену адресу",
                 "zh-cn": "代理 PIN 的数字不再出现在 call.dtmf 中；连接类型改为 cloud（可选语音服务）；生成语音期间不再会开始第二个通话；启动失败后每分钟重试；更长的停止时间；语音测试只将已保存的密钥发送到已保存的地址"
-            },
-            "0.1.2": {
-                "en": "Translated the last labels that were still in English; background tasks (hang up, registration retry) log their errors",
-                "de": "Letzte noch englische Beschriftungen übersetzt; Hintergrundaufgaben (Auflegen, erneute Anmeldung) protokollieren ihre Fehler",
-                "ru": "Переведены последние подписи, оставшиеся на английском; фоновые задачи (отбой, повторная регистрация) записывают свои ошибки в лог",
-                "pt": "Traduzidas as últimas etiquetas que ainda estavam em inglês; as tarefas em segundo plano (desligar, novo registo) registam os seus erros",
-                "nl": "De laatste labels die nog Engels waren zijn vertaald; achtergrondtaken (ophangen, opnieuw registreren) loggen hun fouten",
-                "fr": "Traduction des derniers libellés encore en anglais ; les tâches de fond (raccrocher, nouvel enregistrement) journalisent leurs erreurs",
-                "it": "Tradotte le ultime etichette ancora in inglese; le attività in background (riagganciare, nuova registrazione) registrano i loro errori",
-                "es": "Traducidas las últimas etiquetas que seguían en inglés; las tareas en segundo plano (colgar, nuevo registro) registran sus errores",
-                "pl": "Przetłumaczono ostatnie etykiety, które były jeszcze po angielsku; zadania w tle (rozłączenie, ponowna rejestracja) zapisują swoje błędy w logu",
-                "uk": "Перекладено останні підписи, що лишалися англійською; фонові завдання (відбій, повторна реєстрація) записують свої помилки в лог",
-                "zh-cn": "翻译了最后仍为英文的标签；后台任务（挂断、重新注册）会记录其错误"
             }
         },
         "titleLang": {

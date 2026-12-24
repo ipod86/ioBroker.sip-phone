@@ -285,7 +285,7 @@ other than the registrar is ignored.
     ### **WORK IN PROGRESS**
 -->
 
-### **WORK IN PROGRESS**
+### 0.1.9 (2026-12-24)
 
 - (@ipod86) Answering machine: answers after a ring time, greeting or AI agent, recording with text, list in states, notice to Telegram
 - (@sadam6752-tech) Answering machine: listen to the messages by phone with key 3 after the PIN
@@ -308,13 +308,6 @@ other than the registrar is ignored.
 ### 0.1.5 (2026-12-19)
 
 - (@sadam6752-tech) Speech recognition per language in the table "Voices per language": e.g. Canary of ioBroker.voice for Russian, Whisper for German; the language of the call chooses
-
-### 0.1.4 (2026-12-16)
-
-- (@sadam6752-tech) The digits of the agent PIN stay out of `call.dtmf` also right before the prompt and after the last try
-- (@sadam6752-tech) Every audio source is limited to 20 MB: also `iobfile://`, data URL and base64; a download stops at the limit
-- (@sadam6752-tech) Needs admin 8 (the central credential store of the settings)
-- (@sadam6752-tech) README and the help for AI agents in English only
 
 Older changes: [CHANGELOG_OLD.md](CHANGELOG_OLD.md)
 

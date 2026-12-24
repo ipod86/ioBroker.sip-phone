@@ -1,5 +1,12 @@
 # Older changes
 
+### 0.1.4 (2026-12-16)
+
+- (@sadam6752-tech) The digits of the agent PIN stay out of `call.dtmf` also right before the prompt and after the last try
+- (@sadam6752-tech) Every audio source is limited to 20 MB: also `iobfile://`, data URL and base64; a download stops at the limit
+- (@sadam6752-tech) Needs admin 8 (the central credential store of the settings)
+- (@sadam6752-tech) README and the help for AI agents in English only
+
 ### 0.1.3 (2026-12-15)
 
 - (@sadam6752-tech) The digits of the agent PIN (wrong tries too) no longer appear in `call.dtmf`
