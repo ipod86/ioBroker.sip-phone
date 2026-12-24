@@ -199,6 +199,46 @@ on({ id: 'zigbee.0.cellar_leak.detected', val: true, change: 'ne' }, async () =>
 sendTo('sip-phone.0', 'call', { to: '**9', text: 'Dinner is ready!' }); // **9 rings all phones
 ```
 
+## Answering machine
+
+A rule with the action **Answering machine** (or "Number without a rule" = answering machine) lets the call ring for
+the time of the tab **Answering machine** (default 20 s). If another phone answers first, the FRITZ!Box cancels the
+call here and nothing happens. Otherwise the adapter answers:
+
+- **Greeting, beep and recording** (default): the greeting is spoken with the voice of the tab Audio (own text, the
+  greeting of the rule, or the built-in one), or played from an audio file (`0_userdata.0/greeting.mp3` or a URL). The
+  message ends when the caller hangs up, presses `#`, is silent for 8 s, or after 120 s.
+- **AI agent takes the message**: a pi-agent asks for the name, the concern and a number to call back, says goodbye
+  and hangs up (`[[HANGUP]]` at the end of its answer). Afterwards it writes a short summary. Strangers talk to this
+  agent without a PIN, so it needs a **second pi-agent instance without any write permissions**; without one the
+  message is recorded as above, the agent of the household is never used. It is told to look nothing up and to tell
+  nothing about the household, but it can still read states. The built-in greeting says that an AI answers and that
+  the call is recorded: say so in your own greeting too.
+
+While the call only rings, the line stays free for calls of the adapter: an alarm goes out at once and the ringing
+call is left to the other phones.
+
+Every message is kept as WAV file of the instance (`sip-phone.0/voicemail/<date>_<time>_<number>.wav`, Files in
+admin), turned into text with the speech recognition of the tab Conversation, listed in `voicemail.messages` and,
+when set, sent to Telegram with the text and the recording (MP3). Older messages beyond "Keep messages" (default 50)
+are deleted with their files. A caller who says nothing leaves no message.
+
+**Listening by phone:** call the adapter from a number whose rule has the action **Talk with the agent** (above a `*` rule
+of the answering machine: the first matching rule wins). After the PIN the greeting says how many new messages there are;
+key **3** plays them at any time during the conversation, oldest first, with caller, date and time; key **9** skips the
+rest of the greeting and leads straight to the agent (speaking after the greeting works without a key, too).
+
+| Key | During or after a message | At the end |
+| --- | --- | --- |
+| `1` | repeat | play the old messages |
+| `2` | next message | |
+| `5` | delete | |
+| `9` | back to the agent | back to the agent |
+
+A message played to its end or skipped with `2` counts as heard; after hanging up in the middle it stays new. Without a
+key at the end the phone says goodbye. The messages are never played without the agent PIN, also when the rule itself
+asks for none; without an agent PIN in the settings key 3 is not offered.
+
 ## Blockly
 
 The category **SendTo** of the Blockly editor has blocks for the phone:
@@ -227,6 +267,9 @@ The category **SendTo** of the Blockly editor has blocks for the phone:
 | `call.sendDtmf` (writable)                                                              | Digits to send                                                                          |
 | `call.hangup` (writable)                                                                | Ends the call                                                                           |
 | `history.lastCalls`                                                                     | The last 20 calls as JSON                                                               |
+| `voicemail.messages`                                                                    | Messages of the answering machine as JSON, newest first: time, number, text, file …     |
+| `voicemail.last`, `voicemail.unread`                                                    | Notice and text of the last message, number of new messages                             |
+| `voicemail.markRead` (button), `voicemail.delete` (writable)                            | Marks all messages as heard; deletes one message (its `id`) or `all`                    |
 
 ## Network
 
@@ -241,6 +284,11 @@ other than the registrar is ignored.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+
+### **WORK IN PROGRESS**
+
+- (@ipod86) Answering machine: answers after a ring time, greeting or AI agent, recording with text, list in states, notice to Telegram
+- (@sadam6752-tech) Answering machine: listen to the messages by phone with key 3 after the PIN
 
 ### 0.1.8 (2026-12-23)
 

@@ -169,6 +169,56 @@ export function decodeWithFfmpeg(input: Buffer, ffmpeg: string, timeoutMs = 30_0
 }
 
 /**
+ * 8 kHz samples to an MP3 file with ffmpeg (messages of the answering machine for a messenger).
+ */
+export function encodeMp3WithFfmpeg(pcm: Int16Array, ffmpeg: string, timeoutMs = 60_000): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+        const args = [
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-f',
+            's16le',
+            '-ar',
+            '8000',
+            '-ac',
+            '1',
+            '-i',
+            'pipe:0',
+            '-f',
+            'mp3',
+            '-b:a',
+            '32k',
+            'pipe:1',
+        ];
+        const p = spawn(ffmpeg || 'ffmpeg', args, {
+            stdio: ['pipe', 'pipe', 'pipe'],
+            windowsHide: true,
+            timeout: timeoutMs,
+            killSignal: 'SIGKILL',
+        });
+        const parts: Buffer[] = [];
+        let err = '';
+        p.stdout.on('data', (d: Buffer) => parts.push(d));
+        p.stderr.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-500)));
+        p.on('error', e => reject(new Error(`ffmpeg could not be started (${e.message})`)));
+        p.on('close', code => {
+            if (code !== 0) {
+                reject(new Error(`ffmpeg failed (${code}): ${err.trim()}`));
+                return;
+            }
+            resolve(Buffer.concat(parts));
+        });
+        p.stdin.on('error', () => undefined);
+        const bytes = Buffer.alloc(pcm.length * 2);
+        for (let i = 0; i < pcm.length; i++) {
+            bytes.writeInt16LE(pcm[i], i * 2);
+        }
+        p.stdin.end(bytes);
+    });
+}
+
+/**
  * Any audio to 8 kHz: WAV directly, the rest with ffmpeg.
  */
 export async function decodeAudio(buf: Buffer, opts: { ffmpeg?: string; gainDb?: number } = {}): Promise<Int16Array> {

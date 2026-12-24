@@ -657,6 +657,10 @@
                                     "label": "Talk with the agent"
                                 },
                                 {
+                                    "value": "voicemail",
+                                    "label": "Answering machine"
+                                },
+                                {
                                     "value": "ignore",
                                     "label": "Leave to the other phones"
                                 },
@@ -701,6 +705,10 @@
                         {
                             "value": "reject",
                             "label": "Reject"
+                        },
+                        {
+                            "value": "voicemail",
+                            "label": "Answering machine"
                         }
                     ],
                     "xs": 12,
@@ -1028,6 +1036,184 @@
                             ]
                         }
                     ]
+                }
+            }
+        },
+        "_voicemail": {
+            "type": "panel",
+            "label": "Answering machine",
+            "items": {
+                "_vmInfo": {
+                    "type": "staticText",
+                    "text": "Choose \"Answering machine\" as action of a rule on the tab Incoming calls (or for numbers without a rule). The recordings are kept as WAV files of this instance, the list is in the state voicemail.messages.",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 12,
+                    "xl": 12
+                },
+                "voicemailRingSec": {
+                    "type": "number",
+                    "label": "Answer after (s of ringing)",
+                    "help": "Another phone that answers first takes the call. Keep it shorter than the answering machine of the FRITZ!Box, or switch that one off.",
+                    "min": 0,
+                    "max": 120,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailMode": {
+                    "type": "select",
+                    "label": "Mode",
+                    "default": "record",
+                    "options": [
+                        {
+                            "value": "record",
+                            "label": "Greeting, beep and recording"
+                        },
+                        {
+                            "value": "agent",
+                            "label": "AI agent takes the message (ioBroker.pi-agent)"
+                        }
+                    ],
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailGreeting": {
+                    "type": "text",
+                    "label": "Greeting (empty = built in)",
+                    "help": "Spoken with the voice of the tab Audio. The greeting of a rule wins.",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8
+                },
+                "voicemailGreetingFile": {
+                    "type": "text",
+                    "label": "Own greeting as audio file (instead of the text)",
+                    "help": "File in ioBroker, e.g. 0_userdata.0/greeting.mp3 (Files in admin), or an http(s) URL. MP3, OGG … need ffmpeg (tab Audio).",
+                    "hidden": "data.voicemailMode === 'agent'",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8
+                },
+                "voicemailMaxSec": {
+                    "type": "number",
+                    "label": "Longest message (s)",
+                    "min": 10,
+                    "max": 600,
+                    "hidden": "data.voicemailMode === 'agent'",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailSilenceSec": {
+                    "type": "number",
+                    "label": "End after silence (s)",
+                    "help": "# on the keypad ends the message too",
+                    "min": 2,
+                    "max": 60,
+                    "hidden": "data.voicemailMode === 'agent'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailTranscribe": {
+                    "type": "checkbox",
+                    "label": "Turn the message into text",
+                    "help": "With the speech recognition of the tab Conversation",
+                    "hidden": "data.voicemailMode === 'agent'",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailAgent": {
+                    "type": "instance",
+                    "adapter": "pi-agent",
+                    "label": "Agent of the answering machine",
+                    "help": "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Without an instance of its own the message is recorded.",
+                    "allowDeactivate": true,
+                    "hidden": "data.voicemailMode !== 'agent'",
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 12,
+                    "lg": 8,
+                    "xl": 8
+                },
+                "voicemailNotify": {
+                    "type": "instance",
+                    "adapter": "telegram",
+                    "label": "Send new messages to",
+                    "help": "Text and recording (MP3) of every new message. Empty = no notice.",
+                    "allowDeactivate": true,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailNotifyUser": {
+                    "type": "text",
+                    "label": "Only to this user (empty = all)",
+                    "help": "User name or first name as in the Telegram adapter",
+                    "hidden": "!data.voicemailNotify",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailNotifyAudio": {
+                    "type": "checkbox",
+                    "label": "Send the recording too",
+                    "hidden": "!data.voicemailNotify",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailKeep": {
+                    "type": "number",
+                    "label": "Keep messages (older ones are deleted)",
+                    "min": 1,
+                    "max": 500,
+                    "newLine": true,
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
+                },
+                "voicemailListen": {
+                    "type": "checkbox",
+                    "label": "Listen to the messages by phone (key 3)",
+                    "help": "Call from a number with the action \"Talk with the agent\": after the PIN, key 3 plays the new messages. Without an agent PIN (tab Incoming calls) it is not offered.",
+                    "xs": 12,
+                    "sm": 12,
+                    "md": 6,
+                    "lg": 4,
+                    "xl": 4
                 }
             }
         }

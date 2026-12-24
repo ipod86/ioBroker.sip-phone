@@ -48,8 +48,10 @@ export interface PhoneConfig {
     confirmDelayMs?: number;
     /** What to do with incoming calls, first matching rule wins */
     incomingRules: IncomingRule[];
-    /** For a number without a rule: ignore (480, the other phones keep ringing) or reject (603) */
-    incomingDefault: 'ignore' | 'reject';
+    /** For a number without a rule: ignore (480, the other phones keep ringing), reject (603) or the answering machine */
+    incomingDefault: 'ignore' | 'reject' | 'voicemail';
+    /** Answering machine: seconds of ringing before it answers (another phone may take the call meanwhile) */
+    voicemailRingSec?: number;
     /** People that may be called by name; their numbers are allowed like the allow list */
     contacts?: Contact[];
     /** Language of the system, for the phrases of the phone */
@@ -73,7 +75,7 @@ const MAX_DELAY_MS = 10_000;
 export interface IncomingRule {
     /** Pattern of the caller number (* any digits, ? one digit); "*" alone = every caller, also without number */
     number: string;
-    action: 'agent' | 'ignore' | 'reject';
+    action: 'agent' | 'ignore' | 'reject' | 'voicemail';
     /** Language of the conversation (de, en, ru …); '' = the language of the system */
     language?: string;
     /** Own greeting; '' = the built-in one */
@@ -263,9 +265,12 @@ export class Phone extends EventEmitter {
     private readonly audio: AudioSource;
     private readonly limit: RateLimit;
     private readonly talk: ((call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>) | null;
+    private readonly voicemail: ((call: Call, rule: IncomingRule) => Promise<void>) | null;
     private readonly maxTimers = new WeakMap<Call, unknown>();
     private readonly stt: Transcriber | null;
     current: Call | null = null;
+    /** The current call while it only rings for the answering machine: an own call may take the line */
+    private waiting: Call | null = null;
     history: HistoryEntry[] = [];
     readonly ua: SipUA;
 
@@ -277,11 +282,14 @@ export class Phone extends EventEmitter {
         version?: string;
         /** Conversation in an incoming call (rule action "agent") or after the agent digit of ask */
         talk?: (call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>;
+        /** Answering machine (rule action "voicemail"): greeting and message of the answered call */
+        voicemail?: (call: Call, rule: IncomingRule) => Promise<void>;
         /** Speech recognition for spoken answers of ask */
         stt?: Transcriber;
     }) {
         super();
         this.talk = opts.talk || null;
+        this.voicemail = opts.voicemail || null;
         this.stt = opts.stt || null;
         this.config = opts.config;
         this.timers = opts.timers;
@@ -363,8 +371,12 @@ export class Phone extends EventEmitter {
         }
         const rule = matchRule(number, this.config.incomingRules || []);
         let action = rule?.action || this.config.incomingDefault || 'ignore';
-        if (action === 'agent' && !this.talk) {
+        if ((action === 'agent' && !this.talk) || (action === 'voicemail' && !this.voicemail)) {
             action = 'ignore';
+        }
+        if (action === 'voicemail') {
+            this.answerLater(req, reply, number, who, rule || { number: '*', action: 'voicemail' });
+            return;
         }
         if (action !== 'agent') {
             this.log.info(
@@ -393,6 +405,60 @@ export class Phone extends EventEmitter {
             await call.ended;
             this.done(call);
         })().catch((e: Error) => this.log.warn(`Incoming call from ${who}: ${e.message}`));
+    }
+
+    /**
+     * The answering machine: lets the call ring (the other phones may take it, then the FRITZ!Box cancels it here),
+     * answers after the ring time and hands it over.
+     */
+    private answerLater(req: sip.SipMessage, reply: Reply, number: string, who: string, rule: IncomingRule): void {
+        const call = Call.incoming(this.callOptions(number), req, reply);
+        this.track(call);
+        this.waiting = call;
+        const ringSec = clamp(this.config.voicemailRingSec, 0, 120, 20);
+        this.log.info(`Incoming call from ${who}: answering machine after ${ringSec} s (rule ${rule.number})`);
+        void (async () => {
+            await this.ringing(call, Math.max(500, ringSec * 1000));
+            if (this.waiting === call) {
+                this.waiting = null; // from here on the line is taken
+            }
+            const answered = call.state === 'ringing' && (await call.answer());
+            if (answered) {
+                try {
+                    await this.voicemail?.(call, rule);
+                } catch (e) {
+                    // hanging up during the greeting is normal; anything else must not keep the line
+                    const text = `Answering machine, call from ${who}: ${(e as Error).message}`;
+                    if (call.state === 'connected') {
+                        this.log.warn(text);
+                    } else {
+                        this.log.debug(text);
+                    }
+                }
+            }
+            if (call.state === 'connected') {
+                await call.hangup();
+            }
+            await call.ended;
+            this.done(call, { label: 'voicemail' });
+        })().catch((e: Error) => this.log.warn(`Incoming call from ${who}: ${e.message}`));
+    }
+
+    /** Waits while a call rings; over at once when it ends (the caller hung up or another phone answered). */
+    private ringing(call: Call, ms: number): Promise<void> {
+        if (call.state !== 'ringing') {
+            return Promise.resolve();
+        }
+        return new Promise(resolve => {
+            const timer: { id?: unknown } = {};
+            const finish = (): void => {
+                this.timers.clearTimeout(timer.id);
+                call.removeListener('end', finish);
+                resolve();
+            };
+            timer.id = this.timers.setTimeout(finish, ms);
+            call.once('end', finish);
+        });
     }
 
     get registered(): boolean {
@@ -437,7 +503,7 @@ export class Phone extends EventEmitter {
         if (!this.registered) {
             return { error: `The phone is not registered (${this.ua.status})`, reason: 'NOT_CONNECTED' };
         }
-        if (this.current) {
+        if (this.current && this.current !== this.waiting) {
             return { error: 'A call is already running', reason: 'BUSY' };
         }
         const verdict = checkNumber(number, this.config.allowList);
@@ -936,6 +1002,8 @@ export class Phone extends EventEmitter {
      * Dials one clean number and keeps the call as the current one until it ends.
      */
     private async dial(number: string, ringSec?: number): Promise<Call> {
+        // an alarm must not wait until the answering machine is done: leave the ringing call to the other phones
+        this.waiting?.reject(480, 'Temporarily Unavailable', 'missed', 'the line was needed for an own call');
         const call = new Call(this.callOptions(number));
         this.track(call);
         this.log.info(`Calling ${number}`);
@@ -971,6 +1039,9 @@ export class Phone extends EventEmitter {
                 this.clearLimit(call);
                 if (this.current === call) {
                     this.current = null;
+                }
+                if (this.waiting === call) {
+                    this.waiting = null;
                 }
             }
             this.emit('call', call);

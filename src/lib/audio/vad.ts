@@ -44,6 +44,7 @@ export class Vad {
     private speechFrames = 0;
     private readonly before: Int16Array[] = [];
     private phrase: Int16Array[] | null = null;
+    private spokenFrames = 0;
 
     constructor(o: VadOptions = {}) {
         this.endFrames = Math.max(5, Math.round((o.endSilenceMs ?? 700) / FRAME_MS));
@@ -55,6 +56,11 @@ export class Vad {
     /** true while a phrase is being heard */
     get speaking(): boolean {
         return this.phrase !== null;
+    }
+
+    /** Milliseconds of loud frames in all phrases so far, without their pauses */
+    get speechMs(): number {
+        return this.spokenFrames * FRAME_MS;
     }
 
     private threshold(): number {
@@ -82,6 +88,7 @@ export class Vad {
             if (this.loud >= START_FRAMES) {
                 this.phrase = this.before.splice(0);
                 this.speechFrames = this.loud;
+                this.spokenFrames += this.loud;
                 this.quiet = 0;
             }
             return null;
@@ -89,6 +96,7 @@ export class Vad {
         this.phrase.push(frame);
         if (isLoud) {
             this.speechFrames++;
+            this.spokenFrames++;
             this.quiet = 0;
         } else {
             this.quiet++;

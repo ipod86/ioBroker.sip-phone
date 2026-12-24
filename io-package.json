@@ -222,6 +222,19 @@
         "incomingRules": [],
         "agentPin": "",
         "incomingDefault": "ignore",
+        "voicemailRingSec": 20,
+        "voicemailMode": "record",
+        "voicemailGreeting": "",
+        "voicemailGreetingFile": "",
+        "voicemailMaxSec": 120,
+        "voicemailSilenceSec": 8,
+        "voicemailTranscribe": true,
+        "voicemailAgent": "",
+        "voicemailNotify": "",
+        "voicemailNotifyUser": "",
+        "voicemailNotifyAudio": true,
+        "voicemailKeep": 50,
+        "voicemailListen": true,
         "talkPartner": "pi-agent",
         "agentInstance": "pi-agent.0",
         "textCommandInstance": "smart-text2command.0",
@@ -805,6 +818,151 @@
                 "read": true,
                 "write": false,
                 "def": "[]"
+            },
+            "native": {}
+        },
+        {
+            "_id": "voicemail",
+            "type": "channel",
+            "common": {
+                "name": {
+                    "en": "Answering machine",
+                    "de": "Anrufbeantworter",
+                    "ru": "Автоответчик",
+                    "pt": "Atendedor automático",
+                    "nl": "Antwoordapparaat",
+                    "fr": "Répondeur",
+                    "it": "Segreteria telefonica",
+                    "es": "Contestador automático",
+                    "pl": "Automatyczna sekretarka",
+                    "uk": "Автовідповідач",
+                    "zh-cn": "答录机"
+                }
+            },
+            "native": {}
+        },
+        {
+            "_id": "voicemail.messages",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Messages (JSON, newest first)",
+                    "de": "Nachrichten (JSON, neueste zuerst)",
+                    "ru": "Сообщения (JSON, новые сначала)",
+                    "pt": "Mensagens (JSON, mais recentes primeiro)",
+                    "nl": "Berichten (JSON, nieuwste eerst)",
+                    "fr": "Messages (JSON, les plus récents d'abord)",
+                    "it": "Messaggi (JSON, i più recenti prima)",
+                    "es": "Mensajes (JSON, los más recientes primero)",
+                    "pl": "Wiadomości (JSON, najnowsze najpierw)",
+                    "uk": "Повідомлення (JSON, нові спочатку)",
+                    "zh-cn": "留言（JSON，最新在前）"
+                },
+                "type": "string",
+                "role": "json",
+                "read": true,
+                "write": false,
+                "def": "[]"
+            },
+            "native": {}
+        },
+        {
+            "_id": "voicemail.last",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Last message",
+                    "de": "Letzte Nachricht",
+                    "ru": "Последнее сообщение",
+                    "pt": "Última mensagem",
+                    "nl": "Laatste bericht",
+                    "fr": "Dernier message",
+                    "it": "Ultimo messaggio",
+                    "es": "Último mensaje",
+                    "pl": "Ostatnia wiadomość",
+                    "uk": "Останнє повідомлення",
+                    "zh-cn": "最新留言"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": false,
+                "def": ""
+            },
+            "native": {}
+        },
+        {
+            "_id": "voicemail.unread",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "New messages",
+                    "de": "Neue Nachrichten",
+                    "ru": "Новые сообщения",
+                    "pt": "Novas mensagens",
+                    "nl": "Nieuwe berichten",
+                    "fr": "Nouveaux messages",
+                    "it": "Nuovi messaggi",
+                    "es": "Mensajes nuevos",
+                    "pl": "Nowe wiadomości",
+                    "uk": "Нові повідомлення",
+                    "zh-cn": "新留言"
+                },
+                "type": "number",
+                "role": "value",
+                "read": true,
+                "write": false,
+                "def": 0
+            },
+            "native": {}
+        },
+        {
+            "_id": "voicemail.markRead",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Mark all as heard",
+                    "de": "Alle als gehört markieren",
+                    "ru": "Отметить все как прослушанные",
+                    "pt": "Marcar todas como ouvidas",
+                    "nl": "Alles als beluisterd markeren",
+                    "fr": "Tout marquer comme écouté",
+                    "it": "Segna tutti come ascoltati",
+                    "es": "Marcar todos como escuchados",
+                    "pl": "Oznacz wszystkie jako odsłuchane",
+                    "uk": "Позначити всі як прослухані",
+                    "zh-cn": "全部标记为已听"
+                },
+                "type": "boolean",
+                "role": "button",
+                "read": false,
+                "write": true,
+                "def": false
+            },
+            "native": {}
+        },
+        {
+            "_id": "voicemail.delete",
+            "type": "state",
+            "common": {
+                "name": {
+                    "en": "Delete (id of a message, or all)",
+                    "de": "Löschen (ID einer Nachricht, oder all)",
+                    "ru": "Удалить (id сообщения или all)",
+                    "pt": "Eliminar (id de uma mensagem, ou all)",
+                    "nl": "Verwijderen (id van een bericht, of all)",
+                    "fr": "Supprimer (id d'un message, ou all)",
+                    "it": "Elimina (id di un messaggio, o all)",
+                    "es": "Eliminar (id de un mensaje, o all)",
+                    "pl": "Usuń (id wiadomości lub all)",
+                    "uk": "Видалити (id повідомлення або all)",
+                    "zh-cn": "删除（留言 id，或 all）"
+                },
+                "type": "string",
+                "role": "text",
+                "read": true,
+                "write": true,
+                "def": ""
             },
             "native": {}
         }
