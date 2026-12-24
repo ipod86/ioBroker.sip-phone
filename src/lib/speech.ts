@@ -446,7 +446,7 @@ const PHRASES: Record<string, Phrases> = {
             'Hallo, im Moment ist leider niemand erreichbar. Bitte hinterlassen Sie nach dem Ton eine Nachricht mit Ihrem Namen und Ihrer Rückrufnummer.',
         voicemailThanks: 'Vielen Dank für Ihre Nachricht. Auf Wiederhören.',
         voicemailAgentGreeting:
-            'Hallo, im Moment ist leider niemand erreichbar. Ich nehme gern eine Nachricht auf. Mit wem spreche ich?',
+            'Hallo, hier ist der KI-Anrufbeantworter, im Moment ist leider niemand erreichbar. Ich nehme gern eine Nachricht auf, das Gespräch wird aufgezeichnet. Mit wem spreche ich?',
         voicemailNotice: 'Neue Nachricht auf dem Anrufbeantworter von {who} ({seconds} s)',
         unknownCaller: 'unbekannt',
     },
@@ -473,7 +473,7 @@ const PHRASES: Record<string, Phrases> = {
             'Hello, nobody can take your call right now. Please leave a message with your name and number after the tone.',
         voicemailThanks: 'Thank you for your message. Goodbye.',
         voicemailAgentGreeting:
-            'Hello, nobody can take your call right now. I will gladly take a message. Who am I speaking with?',
+            'Hello, this is the AI answering machine, nobody can take your call right now. I will gladly take a message, this call is recorded. Who am I speaking with?',
         voicemailNotice: 'New message on the answering machine from {who} ({seconds} s)',
         unknownCaller: 'unknown',
     },
@@ -500,7 +500,7 @@ const PHRASES: Record<string, Phrases> = {
             'Здравствуйте, сейчас никто не может ответить. Пожалуйста, оставьте после сигнала сообщение со своим именем и номером телефона.',
         voicemailThanks: 'Спасибо за сообщение. До свидания.',
         voicemailAgentGreeting:
-            'Здравствуйте, сейчас никто не может ответить. Я с удовольствием приму сообщение. С кем я говорю?',
+            'Здравствуйте, это автоответчик с искусственным интеллектом, сейчас никто не может ответить. Я приму сообщение, разговор записывается. С кем я говорю?',
         voicemailNotice: 'Новое сообщение на автоответчике от {who} ({seconds} с)',
         unknownCaller: 'неизвестный',
     },

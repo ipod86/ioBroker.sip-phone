@@ -1149,7 +1149,7 @@
                     "type": "instance",
                     "adapter": "pi-agent",
                     "label": "Agent of the answering machine",
-                    "help": "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Empty = the agent of the tab Conversation.",
+                    "help": "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Without an instance of its own the message is recorded.",
                     "allowDeactivate": true,
                     "hidden": "data.voicemailMode !== 'agent'",
                     "newLine": true,

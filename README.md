@@ -210,8 +210,13 @@ call here and nothing happens. Otherwise the adapter answers:
   message ends when the caller hangs up, presses `#`, is silent for 8 s, or after 120 s.
 - **AI agent takes the message**: a pi-agent asks for the name, the concern and a number to call back, says goodbye
   and hangs up (`[[HANGUP]]` at the end of its answer). Afterwards it writes a short summary. Strangers talk to this
-  agent: use a **second pi-agent instance without any write permissions**. It is told to look nothing up and to tell
-  nothing about the household, but it can still read states.
+  agent without a PIN, so it needs a **second pi-agent instance without any write permissions**; without one the
+  message is recorded as above, the agent of the household is never used. It is told to look nothing up and to tell
+  nothing about the household, but it can still read states. The built-in greeting says that an AI answers and that
+  the call is recorded: say so in your own greeting too.
+
+While the call only rings, the line stays free for calls of the adapter: an alarm goes out at once and the ringing
+call is left to the other phones.
 
 Every message is kept as WAV file of the instance (`sip-phone.0/voicemail/<date>_<time>_<number>.wav`, Files in
 admin), turned into text with the speech recognition of the tab Conversation, listed in `voicemail.messages` and,

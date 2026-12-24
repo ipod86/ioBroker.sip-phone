@@ -138,7 +138,7 @@
     "Turn the message into text": "Перетворити повідомлення на текст",
     "With the speech recognition of the tab Conversation": "Розпізнаванням мовлення з вкладки «Розмова»",
     "Agent of the answering machine": "Агент автовідповідача",
-    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Empty = the agent of the tab Conversation.": "З ним говорять сторонні: використовуйте другий екземпляр pi-agent без прав на запис. Йому наказано нічого не шукати й нічого не розповідати про дім, але він може читати стани. Порожньо = агент із вкладки «Розмова».",
+    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Without an instance of its own the message is recorded.": "З ним говорять сторонні: використовуйте другий екземпляр pi-agent без прав на запис. Йому наказано нічого не шукати й нічого не розповідати про дім, але він може читати стани. Без окремого екземпляра повідомлення просто записується.",
     "Send new messages to": "Надсилати нові повідомлення до",
     "Text and recording (MP3) of every new message. Empty = no notice.": "Текст і запис (MP3) кожного нового повідомлення. Порожньо = без сповіщення.",
     "Only to this user (empty = all)": "Лише цьому користувачу (порожньо = всім)",

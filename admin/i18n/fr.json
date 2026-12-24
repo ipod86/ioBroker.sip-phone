@@ -138,7 +138,7 @@
     "Turn the message into text": "Transcrire le message en texte",
     "With the speech recognition of the tab Conversation": "Avec la reconnaissance vocale de l'onglet Conversation",
     "Agent of the answering machine": "Agent du répondeur",
-    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Empty = the agent of the tab Conversation.": "Des inconnus lui parlent : utilisez une deuxième instance de pi-agent sans droits d'écriture. Il a pour consigne de ne rien chercher et de ne rien dire sur le foyer, mais il peut lire les états. Vide = l'agent de l'onglet Conversation.",
+    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Without an instance of its own the message is recorded.": "Des inconnus lui parlent : utilisez une deuxième instance de pi-agent sans droits d'écriture. Il a pour consigne de ne rien chercher et de ne rien dire sur le foyer, mais il peut lire les états. Sans instance dédiée, le message est enregistré.",
     "Send new messages to": "Envoyer les nouveaux messages à",
     "Text and recording (MP3) of every new message. Empty = no notice.": "Texte et enregistrement (MP3) de chaque nouveau message. Vide = pas de notification.",
     "Only to this user (empty = all)": "Seulement à cet utilisateur (vide = tous)",

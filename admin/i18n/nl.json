@@ -138,7 +138,7 @@
     "Turn the message into text": "Bericht omzetten in tekst",
     "With the speech recognition of the tab Conversation": "Met de spraakherkenning van het tabblad Gesprek",
     "Agent of the answering machine": "Agent van het antwoordapparaat",
-    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Empty = the agent of the tab Conversation.": "Vreemden praten ermee: gebruik een tweede pi-agent-instantie zonder schrijfrechten. Hij krijgt de opdracht niets op te zoeken en niets over het huishouden te vertellen, maar kan states lezen. Leeg = de agent van het tabblad Gesprek.",
+    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Without an instance of its own the message is recorded.": "Vreemden praten ermee: gebruik een tweede pi-agent-instantie zonder schrijfrechten. Hij krijgt de opdracht niets op te zoeken en niets over het huishouden te vertellen, maar kan states lezen. Zonder eigen instantie wordt het bericht opgenomen.",
     "Send new messages to": "Nieuwe berichten sturen naar",
     "Text and recording (MP3) of every new message. Empty = no notice.": "Tekst en opname (MP3) van elk nieuw bericht. Leeg = geen melding.",
     "Only to this user (empty = all)": "Alleen naar deze gebruiker (leeg = iedereen)",

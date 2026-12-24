@@ -35,6 +35,28 @@ export interface Recording {
     speechMs: number;
 }
 
+/** Lowest level that counts as speech: strangers often speak quietly on a mobile phone (default of the VAD: 400) */
+export const MIN_LEVEL = 200;
+/** Less speech than this is a click or a cough, not a message */
+export const MIN_SPEECH_MS = 250;
+
+/** Finds the speech in a recording */
+function recordingVad(): Vad {
+    return new Vad({ endSilenceMs: 1000, maxPhraseMs: 600_000, minLevel: MIN_LEVEL });
+}
+
+/**
+ * The agent that may talk to strangers: only an instance of its own, never the one of the household (the caller
+ * types no PIN here, and an instruction is no protection against somebody who talks the agent into something).
+ *
+ * @returns '' when there is none: the message is recorded instead
+ */
+export function strangersAgent(voicemailAgent: unknown, householdAgent: unknown): string {
+    const own = typeof voicemailAgent === 'string' ? voicemailAgent.trim() : '';
+    const household = (typeof householdAgent === 'string' && householdAgent.trim()) || 'pi-agent.0';
+    return own && own !== household ? own : '';
+}
+
 /** The beep after the greeting */
 export function beep(): Int16Array {
     return concat(silence(150), tone(1000, 400, 0.25), silence(100));
@@ -54,9 +76,8 @@ export function recordMessage(
     }
     return new Promise(resolve => {
         const frames: Int16Array[] = [];
-        const vad = new Vad({ endSilenceMs: 1000, maxPhraseMs: 600_000 });
+        const vad = recordingVad();
         let samples = 0;
-        let speechSamples = 0;
         /** Samples up to the end of the last speech */
         let lastSpeechEnd = 0;
         const maxSamples = Math.max(5, o.maxSec) * RATE;
@@ -80,8 +101,8 @@ export function recordMessage(
             const keep = Math.min(samples, lastSpeechEnd + RATE);
             const all = join(frames);
             resolve({
-                pcm: all.subarray(0, speechSamples ? keep : 0),
-                speechMs: Math.round((speechSamples / RATE) * 1000),
+                pcm: all.subarray(0, vad.speechMs ? keep : 0),
+                speechMs: vad.speechMs,
             });
         };
         handlers.audio = (frame: Int16Array): void => {
@@ -89,7 +110,6 @@ export function recordMessage(
             samples += frame.length;
             vad.push(frame);
             if (vad.speaking) {
-                speechSamples += frame.length;
                 lastSpeechEnd = samples;
             }
             if (samples >= maxSamples || samples - lastSpeechEnd >= silenceSamples) {
@@ -137,25 +157,22 @@ export function captureAudio(call: Call, maxSec: number): { stop(): Int16Array }
  * Milliseconds of speech in a recording (frames the phrase detector counts as speech).
  */
 export function speechMsOf(pcm: Int16Array): number {
-    const vad = new Vad({ endSilenceMs: 1000, maxPhraseMs: 600_000 });
-    let speech = 0;
+    const vad = recordingVad();
     for (let i = 0; i + 160 <= pcm.length; i += 160) {
         vad.push(pcm.subarray(i, i + 160));
-        if (vad.speaking) {
-            speech += 20;
-        }
     }
-    return speech;
+    return vad.speechMs;
 }
 
 /**
- * The file name of a message: date and time (local) and the caller number.
+ * The file name of a message: date and time (local) and the caller number. Without the * and # of internal numbers
+ * (**611): Windows does not allow * in file names, and # ends the path of a URL.
  */
 export function messageFile(time: number, number: string): string {
     const d = new Date(time);
     const p = (n: number): string => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
-    const who = String(number || 'anonymous').replace(/[^0-9a-zA-Z+*#]/g, '') || 'anonymous';
+    const who = String(number || 'anonymous').replace(/[^0-9a-zA-Z+]/g, '') || 'anonymous';
     return `voicemail/${stamp}_${who}.wav`;
 }
 
@@ -192,6 +209,17 @@ export function addMessage(
     const all = [message, ...list.filter(m => m.id !== message.id)];
     const max = Math.max(1, keep);
     return { list: all.slice(0, max), removed: all.slice(max) };
+}
+
+/**
+ * Fills in what became known later (text, summary); a message deleted meanwhile stays deleted.
+ */
+export function updateMessage(
+    list: VoicemailMessage[],
+    id: string,
+    patch: Partial<Pick<VoicemailMessage, 'text' | 'summary'>>,
+): VoicemailMessage[] {
+    return list.map(m => (m.id === id ? { ...m, ...patch } : m));
 }
 
 /**

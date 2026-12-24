@@ -138,7 +138,7 @@
     "Turn the message into text": "Converter a mensagem em texto",
     "With the speech recognition of the tab Conversation": "Com o reconhecimento de voz do separador Conversa",
     "Agent of the answering machine": "Agente do atendedor automático",
-    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Empty = the agent of the tab Conversation.": "Estranhos falam com ele: use uma segunda instância do pi-agent sem permissões de escrita. É instruído a não consultar nada e a não revelar nada sobre a casa, mas pode ler estados. Vazio = o agente do separador Conversa.",
+    "Strangers talk to it: use a second pi-agent instance without any write permissions. It is told to look nothing up and to tell nothing about the household, but it can read states. Without an instance of its own the message is recorded.": "Estranhos falam com ele: use uma segunda instância do pi-agent sem permissões de escrita. É instruído a não consultar nada e a não revelar nada sobre a casa, mas pode ler estados. Sem uma instância própria, a mensagem é gravada.",
     "Send new messages to": "Enviar novas mensagens para",
     "Text and recording (MP3) of every new message. Empty = no notice.": "Texto e gravação (MP3) de cada nova mensagem. Vazio = sem aviso.",
     "Only to this user (empty = all)": "Só para este utilizador (vazio = todos)",

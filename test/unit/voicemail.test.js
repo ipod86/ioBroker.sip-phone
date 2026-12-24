@@ -11,8 +11,12 @@ const {
     captureAudio,
     messageFile,
     messagesOf,
+    MIN_SPEECH_MS,
     recordMessage,
     removeMessages,
+    speechMsOf,
+    strangersAgent,
+    updateMessage,
 } = require('../../build/lib/voicemail');
 const { startRegistrar } = require('../helpers/mock-registrar');
 
@@ -92,7 +96,7 @@ describe('Answering machine: messages', () => {
         const t = new Date(2026, 11, 23, 19, 5, 9).getTime();
         assert.equal(messageFile(t, '0170 123/45'), 'voicemail/2026-12-23_19-05-09_017012345.wav');
         assert.equal(messageFile(t, ''), 'voicemail/2026-12-23_19-05-09_anonymous.wav');
-        assert.equal(messageFile(t, '**611'), 'voicemail/2026-12-23_19-05-09_**611.wav');
+        assert.equal(messageFile(t, '**611'), 'voicemail/2026-12-23_19-05-09_611.wav', 'no * on Windows');
     });
 
     it('adds the newest first and drops the oldest beyond the limit', () => {
@@ -122,6 +126,22 @@ describe('Answering machine: messages', () => {
         assert.equal(removeMessages(list, 'x').removed.length, 0);
     });
 
+    it('fills in the text later, a deleted message stays deleted', () => {
+        const list = [message('2'), message('1', { unread: false })];
+        const next = updateMessage(list, '1', { text: 'Hallo', summary: 'Max' });
+        assert.deepEqual([next[1].text, next[1].summary, next[1].unread], ['Hallo', 'Max', false]);
+        assert.equal(next[0].text, '');
+        assert.deepEqual(updateMessage([message('2')], '1', { text: 'x' }), [message('2')]);
+    });
+
+    it('strangers never get the agent of the household', () => {
+        assert.equal(strangersAgent('pi-agent.1', 'pi-agent.0'), 'pi-agent.1');
+        assert.equal(strangersAgent('', 'pi-agent.0'), '');
+        assert.equal(strangersAgent(' pi-agent.0 ', 'pi-agent.0'), '');
+        assert.equal(strangersAgent('pi-agent.0', ''), '', 'pi-agent.0 is the default of the household');
+        assert.equal(strangersAgent(undefined, undefined), '');
+    });
+
     it('reads the list from the state and skips broken entries', () => {
         assert.deepEqual(messagesOf(''), []);
         assert.deepEqual(messagesOf('nonsense'), []);
@@ -146,6 +166,25 @@ describe('Answering machine: recording', () => {
         // 0.5 s before, 2 s speech, the VAD pause (1 s) and one second kept
         assert.ok(ms >= 3000 && ms <= 5000, `${ms} ms`);
         assert.equal(call.rtp.listenerCount('audio'), 0);
+    });
+
+    it('keeps the message of a quiet caller', async () => {
+        const call = fakeCall();
+        const quiet = Int16Array.from({ length: 3 * 8000 }, (_, i) => Math.round(400 * Math.sin(i * 0.35))); // RMS 280
+        const pcm = new Int16Array([...noise(500), ...quiet, ...noise(3000)]);
+        const rec = recordMessage(call, { timers, maxSec: 60, silenceSec: 2 });
+        call.feed(pcm);
+        assert.ok((await rec).speechMs >= 2500);
+        assert.ok(speechMsOf(pcm) >= 2500);
+    });
+
+    it('a click is not a message', async () => {
+        const call = fakeCall();
+        const pcm = new Int16Array([...noise(500), ...tone(1000, 80), ...noise(3000)]);
+        const rec = recordMessage(call, { timers, maxSec: 60, silenceSec: 2 });
+        call.feed(pcm);
+        assert.ok((await rec).speechMs < MIN_SPEECH_MS);
+        assert.ok(speechMsOf(pcm) < MIN_SPEECH_MS);
     });
 
     it('nothing said: no speech and an empty recording', async () => {
@@ -317,6 +356,43 @@ describe('Answering machine against a mock FRITZ!Box', function () {
         assert.ok(!c.statuses.includes('200 INVITE'));
         assert.equal(phone.history[0].result, 'missed');
         assert.equal(phone.current, null);
+    });
+
+    it('an own call takes the line while it only rings', async () => {
+        const c = reg.callPhone();
+        await waitFor(() => c.statuses.includes('180 INVITE'));
+        const res = await phone.call({ to: '**610', text: 'Alarm' });
+        assert.equal(res.ok, true, JSON.stringify(res));
+        assert.equal(res.result, 'answered');
+        assert.ok(c.statuses.includes('480 INVITE'), 'left to the other phones');
+        await sleep(1200);
+        assert.equal(answered.length, 0);
+        assert.ok(!c.statuses.includes('200 INVITE'));
+        assert.deepEqual(phone.history.map(h => h.result).sort(), ['answered', 'missed']);
+        assert.equal(phone.current, null);
+    });
+
+    it('once the answering machine talks, the line is busy', async () => {
+        reg.callPhone();
+        await waitFor(() => answered.length === 1);
+        assert.equal((await phone.call({ to: '**610', text: 'Alarm' })).reason, 'BUSY');
+        await waitFor(() => phone.history.length === 1);
+    });
+
+    it('hanging up during the greeting is a normal end: in the history, no warning', async () => {
+        const warnings = [];
+        phone.log.warn = m => warnings.push(m);
+        try {
+            reg.callPhone();
+            await waitFor(() => answered.length === 1);
+            await phone.hangup();
+            await waitFor(() => phone.history.length === 1);
+            assert.equal(phone.history[0].label, 'voicemail');
+            assert.deepEqual(warnings, []);
+            assert.equal(phone.current, null);
+        } finally {
+            phone.log.warn = () => undefined;
+        }
     });
 
     it('without a handler the call is left to the other phones', async () => {

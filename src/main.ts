@@ -59,9 +59,13 @@ import {
     captureAudio,
     messageFile,
     messagesOf,
+    MIN_LEVEL,
+    MIN_SPEECH_MS,
     recordMessage,
     removeMessages,
     speechMsOf,
+    strangersAgent,
+    updateMessage,
     type VoicemailMessage,
 } from './lib/voicemail';
 import type { Call } from './lib/call';
@@ -207,14 +211,12 @@ class SipPhone extends utils.Adapter {
                 common: { name: 'Recordings of the answering machine', type: 'meta.user' },
                 native: {},
             });
-            if (this.config.voicemailMode === 'agent') {
-                const vmAgent = String(this.config.voicemailAgent || '').trim();
-                if (!vmAgent || vmAgent === String(c.agentInstance || 'pi-agent.0')) {
-                    this.log.warn(
-                        'The answering machine talks to strangers with the same agent as the household: use a second ' +
-                            'pi-agent instance without write permissions (tab Answering machine).',
-                    );
-                }
+            if (this.config.voicemailMode === 'agent' && !strangersAgent(c.voicemailAgent, c.agentInstance)) {
+                this.log.warn(
+                    'The answering machine has no agent of its own and records messages instead: strangers do not get ' +
+                        'the agent of the household. Choose a second pi-agent instance without write permissions ' +
+                        '(tab Answering machine).',
+                );
             }
             await this.startPhone(phone, true);
         } catch (e) {
@@ -490,9 +492,11 @@ class SipPhone extends utils.Adapter {
             language,
         };
         const wait = (ms: number): Promise<void> => new Promise(resolve => timers.setTimeout(() => resolve(), ms));
-        if (this.config.voicemailMode === 'agent') {
-            const agent =
-                String(this.config.voicemailAgent || '').trim() || String(this.config.agentInstance || 'pi-agent.0');
+        const agent =
+            this.config.voicemailMode === 'agent'
+                ? strangersAgent(this.config.voicemailAgent, this.config.agentInstance)
+                : '';
+        if (agent) {
             const conversation = `voicemail:${call.number || 'anonymous'}:${call.id}`;
             const instructions = voicemailInstructions(language);
             const lines: string[] = [];
@@ -524,14 +528,14 @@ class SipPhone extends utils.Adapter {
                     idleHangupSec: int(this.config.idleHangupSec, 5, 300, 20),
                     allowHangup: true,
                     // a stranger answers "Max Müller" in half a second, often quietly on a mobile phone
-                    minLevel: 200,
+                    minLevel: MIN_LEVEL,
                 },
             );
             const pcm = capture.stop();
             if (!lines.some(l => l.startsWith('🗣'))) {
                 // the caller spoke, but no phrase reached the agent: keep it as a recording
                 const speechMs = speechMsOf(pcm);
-                if (speechMs < 500) {
+                if (speechMs < MIN_SPEECH_MS) {
                     this.log.info(`Answering machine: ${call.number || 'anonymous'} left no message`);
                     return;
                 }
@@ -598,7 +602,7 @@ class SipPhone extends utils.Adapter {
             }
             await call.hangup();
         }
-        if (!rec.speechMs) {
+        if (rec.speechMs < MIN_SPEECH_MS) {
             this.log.info(`Answering machine: ${call.number || 'anonymous'} left no message`);
             return;
         }
@@ -640,8 +644,21 @@ class SipPhone extends utils.Adapter {
         text: string;
         summarize?: () => Promise<string>;
     }): Promise<void> {
-        const file = messageFile(m.time, m.number);
-        await this.writeFileAsync(this.namespace, file, toWav(m.pcm));
+        const message: VoicemailMessage = {
+            id: `${m.time}`,
+            time: m.time,
+            number: m.number,
+            name: m.name,
+            seconds: Math.round(m.pcm.length / RATE),
+            text: m.text,
+            summary: '',
+            file: messageFile(m.time, m.number),
+            mode: m.mode,
+            unread: true,
+        };
+        await this.writeFileAsync(this.namespace, message.file, toWav(m.pcm));
+        // in the list before the slow part: a restart during the recognition loses the text, not the message
+        await this.changeMessages(list => addMessage(list, message, int(this.config.voicemailKeep, 1, 500, 50)));
         let text = m.text;
         if (m.mode === 'record' && this.config.voicemailTranscribe !== false) {
             try {
@@ -658,19 +675,9 @@ class SipPhone extends utils.Adapter {
                 this.log.warn(`Answering machine: no summary of the agent (${(e as Error).message})`);
             }
         }
-        const message: VoicemailMessage = {
-            id: `${m.time}`,
-            time: m.time,
-            number: m.number,
-            name: m.name,
-            seconds: Math.round(m.pcm.length / RATE),
-            text,
-            summary,
-            file,
-            mode: m.mode,
-            unread: true,
-        };
-        await this.changeMessages(list => addMessage(list, message, int(this.config.voicemailKeep, 1, 500, 50)));
+        message.text = text;
+        message.summary = summary;
+        await this.changeMessages(list => ({ list: updateMessage(list, message.id, { text, summary }), removed: [] }));
         const notice = this.voicemailNotice(message);
         await this.setState('voicemail.last', [notice, summary || text].filter(Boolean).join('\n'), true);
         this.log.info(`Answering machine: ${notice}`);

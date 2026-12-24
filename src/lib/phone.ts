@@ -269,6 +269,8 @@ export class Phone extends EventEmitter {
     private readonly maxTimers = new WeakMap<Call, unknown>();
     private readonly stt: Transcriber | null;
     current: Call | null = null;
+    /** The current call while it only rings for the answering machine: an own call may take the line */
+    private waiting: Call | null = null;
     history: HistoryEntry[] = [];
     readonly ua: SipUA;
 
@@ -412,12 +414,27 @@ export class Phone extends EventEmitter {
     private answerLater(req: sip.SipMessage, reply: Reply, number: string, who: string, rule: IncomingRule): void {
         const call = Call.incoming(this.callOptions(number), req, reply);
         this.track(call);
+        this.waiting = call;
         const ringSec = clamp(this.config.voicemailRingSec, 0, 120, 20);
         this.log.info(`Incoming call from ${who}: answering machine after ${ringSec} s (rule ${rule.number})`);
         void (async () => {
             await this.ringing(call, Math.max(500, ringSec * 1000));
-            if (call.state === 'ringing' && (await call.answer())) {
-                await this.voicemail?.(call, rule);
+            if (this.waiting === call) {
+                this.waiting = null; // from here on the line is taken
+            }
+            const answered = call.state === 'ringing' && (await call.answer());
+            if (answered) {
+                try {
+                    await this.voicemail?.(call, rule);
+                } catch (e) {
+                    // hanging up during the greeting is normal; anything else must not keep the line
+                    const text = `Answering machine, call from ${who}: ${(e as Error).message}`;
+                    if (call.state === 'connected') {
+                        this.log.warn(text);
+                    } else {
+                        this.log.debug(text);
+                    }
+                }
             }
             if (call.state === 'connected') {
                 await call.hangup();
@@ -486,7 +503,7 @@ export class Phone extends EventEmitter {
         if (!this.registered) {
             return { error: `The phone is not registered (${this.ua.status})`, reason: 'NOT_CONNECTED' };
         }
-        if (this.current) {
+        if (this.current && this.current !== this.waiting) {
             return { error: 'A call is already running', reason: 'BUSY' };
         }
         const verdict = checkNumber(number, this.config.allowList);
@@ -985,6 +1002,8 @@ export class Phone extends EventEmitter {
      * Dials one clean number and keeps the call as the current one until it ends.
      */
     private async dial(number: string, ringSec?: number): Promise<Call> {
+        // an alarm must not wait until the answering machine is done: leave the ringing call to the other phones
+        this.waiting?.reject(480, 'Temporarily Unavailable', 'missed', 'the line was needed for an own call');
         const call = new Call(this.callOptions(number));
         this.track(call);
         this.log.info(`Calling ${number}`);
@@ -1020,6 +1039,9 @@ export class Phone extends EventEmitter {
                 this.clearLimit(call);
                 if (this.current === call) {
                     this.current = null;
+                }
+                if (this.waiting === call) {
+                    this.waiting = null;
                 }
             }
             this.emit('call', call);
