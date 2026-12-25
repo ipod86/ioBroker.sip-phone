@@ -58,6 +58,8 @@ export function buildSdp(o: {
     direction?: string;
     /** a=crypto value: the stream is SRTP (RTP/SAVP) with this key */
     crypto?: string;
+    /** Transport in the m line; default RTP/SAVP with a key, RTP/AVP without */
+    proto?: string;
 }): string {
     const id = o.sessionId || Math.floor(Date.now() / 1000);
     const pts = o.codecs.map(c => CODECS[c].pt);
@@ -68,7 +70,7 @@ export function buildSdp(o: {
         's=ioBroker',
         `c=IN IP4 ${o.address}`,
         't=0 0',
-        `m=audio ${o.port} ${o.crypto ? 'RTP/SAVP' : 'RTP/AVP'} ${[...pts, ...(event !== null ? [event] : [])].join(' ')}`,
+        `m=audio ${o.port} ${o.proto || (o.crypto ? 'RTP/SAVP' : 'RTP/AVP')} ${[...pts, ...(event !== null ? [event] : [])].join(' ')}`,
     ];
     for (const c of o.codecs) {
         lines.push(`a=rtpmap:${CODECS[c].pt} ${c}/${CODECS[c].rate}`);

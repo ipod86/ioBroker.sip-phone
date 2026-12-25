@@ -76,6 +76,8 @@ export class Call extends EventEmitter {
     /** SRTP: our key in the SDP, and the key of the other side; null = plain RTP */
     private localCrypto: SrtpCrypto | null = null;
     private remoteKey = '';
+    /** Transport in our SDP: as offered (best effort SRTP stays RTP/AVP), RTP/SAVP for our own offer */
+    private mediaProto = '';
     /** Route set of the dialog from Record-Route (RFC 3261 12.1): the proxies that stay in the path */
     private routeSet: string[] = [];
     private cseq = Math.floor(Math.random() * 1000) + 1;
@@ -159,6 +161,11 @@ export class Call extends EventEmitter {
             this.reject(488, 'Not Acceptable Here', 'failed', 'no common codec');
             return false;
         }
+        this.opts.log.debug(
+            `Call from ${this.number}: offer ${inv.offer.proto}, ${inv.offer.crypto.length} SRTP key(s)${
+                inv.offer.crypto.length ? ` (${inv.offer.crypto.map(c => c.split(' ')[1]).join(', ')})` : ''
+            }`,
+        );
         const theirKey = this.offerCrypto(inv.offer);
         if (theirKey === false) {
             this.reject(
@@ -172,6 +179,7 @@ export class Call extends EventEmitter {
         if (theirKey) {
             // the answer carries the tag and suite of the chosen offer with our own key
             this.localCrypto = { tag: theirKey.tag, suite: theirKey.suite, keySalt: newKeySalt() };
+            this.mediaProto = inv.offer.proto;
         }
         const rtp = new RtpSession({
             localIp: this.ua.localIp,
@@ -261,6 +269,7 @@ export class Call extends EventEmitter {
             sessionId: this.sdpVersion,
             version: this.sdpVersion,
             crypto: this.localCrypto ? cryptoLine(this.localCrypto) : undefined,
+            proto: this.mediaProto || undefined,
         });
     }
 
@@ -270,17 +279,17 @@ export class Call extends EventEmitter {
      * @returns the key of the caller, null for plain RTP, or false when the call must be refused
      */
     private offerCrypto(offer: MediaInfo): SrtpCrypto | null | false {
-        const secure = /SAVP/i.test(offer.proto);
-        if (!secure) {
-            return this.opts.srtp === 'on' ? false : null;
-        }
+        // RTP/SAVP, or "best effort" SRTP: RTP/AVP with a=crypto (the answer keeps the transport of the offer)
         for (const line of offer.crypto) {
             const c = parseCrypto(line);
             if (c) {
                 return c;
             }
         }
-        return false;
+        if (/SAVP/i.test(offer.proto)) {
+            return false; // SRTP demanded, but no key we support
+        }
+        return this.opts.srtp === 'on' ? false : null;
     }
 
     /** Starts SRTP with our key for sending and theirs for receiving */
@@ -395,7 +404,7 @@ export class Call extends EventEmitter {
         if (this.localCrypto) {
             const local = this.localCrypto;
             const theirs = media.crypto.map(parseCrypto).find(c => c && c.tag === local.tag && c.suite === local.suite);
-            if (!theirs || !/SAVP/i.test(media.proto)) {
+            if (!theirs) {
                 await this.hangup('failed', 'the answer has no SRTP key, the call would not be encrypted');
                 return false;
             }
