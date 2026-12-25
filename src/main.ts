@@ -15,7 +15,9 @@ import {
     type AudioRequest,
     type CallRequest,
     type Contact,
+    type IncomingEvent,
     type IncomingRule,
+    type RouteRequest,
     type TalkContext,
 } from './lib/phone';
 import { runDialog, type AgentAnswer, type DialogDeps } from './lib/dialog';
@@ -214,6 +216,13 @@ class SipPhone extends utils.Adapter {
             }
             phone.on('status', (s: StatusEvent) => void this.background(this.onStatus(s)));
             phone.on('call', (call: Call) => void this.background(this.onCall(call)));
+            phone.on(
+                'incoming',
+                (ev: IncomingEvent) =>
+                    void this.background(
+                        this.setState('call.incoming', JSON.stringify({ ...ev, adapter: this.namespace }), true),
+                    ),
+            );
             phone.on('history', h => void this.background(this.setState('history.lastCalls', JSON.stringify(h), true)));
             await this.subscribeStatesAsync('call.*');
             await this.subscribeStatesAsync('voicemail.*');
@@ -1350,6 +1359,7 @@ class SipPhone extends utils.Adapter {
             'ask',
             'say',
             'sendDtmf',
+            'route',
             'hangup',
             'getCalls',
             'getStatus',
@@ -1381,6 +1391,8 @@ class SipPhone extends utils.Adapter {
                 return answer(await phone.say(m));
             case 'sendDtmf':
                 return answer(await phone.sendDtmf(m as { digits: string; call?: string }));
+            case 'route':
+                return answer(await phone.route(m as unknown as RouteRequest));
             case 'hangup':
                 return answer(await phone.hangup(m));
             case 'getCalls':
@@ -1532,7 +1544,7 @@ function rulesOf(rows: unknown): IncomingRule[] {
     if (!Array.isArray(rows)) {
         return [];
     }
-    const actions = ['agent', 'ignore', 'reject', 'voicemail'];
+    const actions = ['agent', 'ignore', 'reject', 'voicemail', 'script'];
     return (rows as Array<Record<string, unknown>>)
         .filter(r => r && typeof r.number === 'string' && r.number.trim() && actions.includes(String(r.action)))
         .map(r => ({

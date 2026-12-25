@@ -722,6 +722,10 @@
                                     "label": "Answering machine"
                                 },
                                 {
+                                    "value": "script",
+                                    "label": "A script decides (Blockly)"
+                                },
+                                {
                                     "value": "ignore",
                                     "label": "Leave to the other phones"
                                 },

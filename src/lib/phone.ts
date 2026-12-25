@@ -78,12 +78,54 @@ export interface Contact {
 
 /** Longest pause of startDelayMs and confirmDelayMs */
 const MAX_DELAY_MS = 10_000;
+/** A call for the scripts falls back to the default action when no script takes it in this time */
+export const ROUTE_WAIT_MS = 3000;
+/** A connected call of the scripts is hung up when no script command comes for this long */
+const ROUTE_IDLE_MS = 60_000;
+
+/** A new incoming call handed to the scripts (state call.incoming) */
+export interface IncomingEvent {
+    id: string;
+    number: string;
+    name: string;
+    time: number;
+}
+
+/** A command of a script for the call it was handed (sendTo "route") */
+export interface RouteRequest extends AudioRequest {
+    /** Id of the call from call.incoming; empty = the call the scripts have */
+    call?: string;
+    action: 'answer' | 'play' | 'digit' | 'transfer' | 'agent' | 'voicemail' | 'end';
+    /** play: a key ends the message early (default true); the key is kept for "digit" */
+    stopOnDigit?: boolean;
+    /** digit: seconds to wait for a key (default 10) */
+    timeoutSec?: number;
+    /** transfer: the number to put the caller through to (must be in the allow list) */
+    to?: string;
+    /** transfer: seconds it may ring there (default 30) */
+    ringSec?: number;
+    /** agent: ask for the PIN first (default true) */
+    pin?: boolean;
+    /** end: hangup, reject (603), busy (486) or others (480, the other phones may take it) */
+    how?: 'hangup' | 'reject' | 'busy' | 'others';
+}
+
+/** The call the scripts have: digits pressed since the last question, the timers */
+interface Routed {
+    call: Call;
+    taken: boolean;
+    digits: string[];
+    /** A long action is running (transfer, agent, answering machine): no idle hangup */
+    busy: boolean;
+    waitTimer: unknown;
+    idleTimer: unknown;
+}
 
 /** One row of the table "Incoming calls" */
 export interface IncomingRule {
     /** Pattern of the caller number (* any digits, ? one digit); "*" alone = every caller, also without number */
     number: string;
-    action: 'agent' | 'ignore' | 'reject' | 'voicemail';
+    action: 'agent' | 'ignore' | 'reject' | 'voicemail' | 'script';
     /** Language of the conversation (de, en, ru …); '' = the language of the system */
     language?: string;
     /** Own greeting; '' = the built-in one */
@@ -277,6 +319,10 @@ export class Phone extends EventEmitter {
     private readonly maxTimers = new WeakMap<Call, unknown>();
     private readonly stt: Transcriber | null;
     current: Call | null = null;
+    /** The incoming call the scripts route (rule action "script") */
+    private routed: Routed | null = null;
+    /** Further calls of the phone: the second leg of a transfer */
+    private readonly legs = new Map<string, Call>();
     /** The current call while it only rings for the answering machine: an own call may take the line */
     private waiting: Call | null = null;
     history: HistoryEntry[] = [];
@@ -355,6 +401,11 @@ export class Phone extends EventEmitter {
             this.current.onRequest(req, reply);
             return true;
         }
+        const leg = callId ? this.legs.get(callId) : undefined;
+        if (leg) {
+            leg.onRequest(req, reply);
+            return true;
+        }
         if (req.method === 'INVITE') {
             this.incoming(req, reply);
             return true;
@@ -384,6 +435,10 @@ export class Phone extends EventEmitter {
         let action = rule?.action || this.config.incomingDefault || 'ignore';
         if ((action === 'agent' && !this.talk) || (action === 'voicemail' && !this.voicemail)) {
             action = 'ignore';
+        }
+        if (action === 'script') {
+            this.toScripts(req, reply, number, name, who, rule as IncomingRule);
+            return;
         }
         if (action === 'voicemail') {
             this.answerLater(req, reply, number, who, rule || { number: '*', action: 'voicemail' });
@@ -425,8 +480,14 @@ export class Phone extends EventEmitter {
     private answerLater(req: sip.SipMessage, reply: Reply, number: string, who: string, rule: IncomingRule): void {
         const call = Call.incoming(this.callOptions(number), req, reply);
         this.track(call);
+        this.voicemailLater(call, who, rule, clamp(this.config.voicemailRingSec, 0, 120, 20));
+    }
+
+    /**
+     * Lets a ringing call ring for the given time, then the answering machine takes it.
+     */
+    private voicemailLater(call: Call, who: string, rule: IncomingRule, ringSec: number): void {
         this.waiting = call;
-        const ringSec = clamp(this.config.voicemailRingSec, 0, 120, 20);
         this.log.info(`Incoming call from ${who}: answering machine after ${ringSec} s (rule ${rule.number})`);
         void (async () => {
             await this.ringing(call, Math.max(500, ringSec * 1000));
@@ -453,6 +514,294 @@ export class Phone extends EventEmitter {
             await call.ended;
             this.done(call, { label: 'voicemail' });
         })().catch((e: Error) => this.log.warn(`Incoming call from ${who}: ${e.message}`));
+    }
+
+    /**
+     * Hands a new incoming call to the scripts (rule action "script"): it rings, the state call.incoming names it,
+     * and a script decides with sendTo "route". When no script takes it in time, the default action of the settings
+     * applies, so no call is lost while the scripts are stopped.
+     */
+    private toScripts(
+        req: sip.SipMessage,
+        reply: Reply,
+        number: string,
+        name: string,
+        who: string,
+        rule: IncomingRule,
+    ): void {
+        const call = Call.incoming(this.callOptions(number), req, reply);
+        this.track(call);
+        const r: Routed = { call, taken: false, digits: [], busy: false, waitTimer: null, idleTimer: null };
+        // the answering machine of the default action records the call itself
+        let recordedElsewhere = false;
+        this.routed = r;
+        call.on('dtmf', (d: string) => r.digits.push(d));
+        this.log.info(`Incoming call from ${who}: handed to the scripts (rule ${rule.number})`);
+        void call.ended.then(() => {
+            this.timers.clearTimeout(r.waitTimer);
+            this.timers.clearTimeout(r.idleTimer);
+            if (this.routed === r) {
+                this.routed = null;
+            }
+            if (!recordedElsewhere) {
+                this.done(call, { label: 'script' });
+            }
+        });
+        r.waitTimer = this.timers.setTimeout(() => {
+            if (r.taken || call.state !== 'ringing') {
+                return;
+            }
+            const action = this.config.incomingDefault || 'ignore';
+            this.log.info(
+                `Call from ${who}: no script took it within ${ROUTE_WAIT_MS / 1000} s, default action ${action}`,
+            );
+            if (action === 'voicemail' && this.voicemail) {
+                recordedElsewhere = true;
+                const ringSec = clamp(this.config.voicemailRingSec, 0, 120, 20);
+                this.voicemailLater(
+                    call,
+                    who,
+                    { number: '*', action: 'voicemail' },
+                    Math.max(0, ringSec - ROUTE_WAIT_MS / 1000),
+                );
+            } else if (action === 'reject') {
+                call.reject(603, 'Decline', 'rejected', 'no script, default action');
+            } else {
+                call.reject(480, 'Temporarily Unavailable', 'rejected', 'no script, default action');
+            }
+        }, ROUTE_WAIT_MS);
+        this.emit('incoming', { id: call.id, number, name, time: Date.now() } satisfies IncomingEvent);
+    }
+
+    /** A connected call of the scripts without commands is hung up after a while (a script that stopped) */
+    private touchRoute(r: Routed): void {
+        this.timers.clearTimeout(r.idleTimer);
+        r.idleTimer = this.timers.setTimeout(() => {
+            if (!r.busy && r.call.state === 'connected') {
+                this.log.info(
+                    `Call with ${r.call.number || 'unknown'}: no script command for ${ROUTE_IDLE_MS / 1000} s, hanging up`,
+                );
+                r.call.hangup().catch((e: Error) => this.log.debug(`Hangup: ${e.message}`));
+            }
+        }, ROUTE_IDLE_MS);
+    }
+
+    /**
+     * A command of a script for the call it was handed: answer, play, ask for a key, put through, agent, answering
+     * machine or end. Long actions answer when they are over.
+     */
+    async route(m: RouteRequest): Promise<Record<string, unknown>> {
+        const r = this.routed;
+        if (!r || (m.call && m.call !== r.call.id)) {
+            return { error: 'No such call (it ended or was not handed to the scripts)', reason: 'NOT_FOUND' };
+        }
+        const call = r.call;
+        r.taken = true;
+        this.timers.clearTimeout(r.waitTimer);
+        if (call.state === 'ended') {
+            return { error: 'The call has ended', reason: 'NOT_CONNECTED' };
+        }
+        const needsLine = ['play', 'digit', 'transfer', 'agent', 'voicemail'].includes(m.action);
+        if ((m.action === 'answer' || needsLine) && call.state === 'ringing') {
+            if (this.waiting === call) {
+                this.waiting = null;
+            }
+            if (!(await call.answer())) {
+                return { error: 'The call could not be answered', reason: 'FAILED' };
+            }
+            await this.pause(call, 300);
+        }
+        if (needsLine && call.state !== 'connected') {
+            return { error: 'The call has ended', reason: 'NOT_CONNECTED' };
+        }
+        this.touchRoute(r);
+        try {
+            switch (m.action) {
+                case 'answer':
+                    return { ok: true };
+                case 'play':
+                    return await this.routePlay(r, m);
+                case 'digit':
+                    return { ok: true, digit: await this.routeDigit(r, clamp(m.timeoutSec, 1, 300, 10)) };
+                case 'transfer':
+                    r.busy = true;
+                    return await this.transfer(r, m);
+                case 'agent':
+                    if (!this.talk) {
+                        return { error: 'No agent is set', reason: 'NOT_SUPPORTED' };
+                    }
+                    r.busy = true;
+                    await this.talk(call, {
+                        number: '*',
+                        action: 'agent',
+                        pin: m.pin !== false,
+                        language: m.language || '',
+                    });
+                    return { ok: true };
+                case 'voicemail':
+                    if (!this.voicemail) {
+                        return { error: 'The answering machine is off', reason: 'NOT_SUPPORTED' };
+                    }
+                    r.busy = true;
+                    await this.voicemail(call, { number: '*', action: 'voicemail', greeting: m.text || '' });
+                    if (call.state === 'connected') {
+                        await call.hangup();
+                    }
+                    return { ok: true };
+                case 'end':
+                    if (call.state === 'ringing') {
+                        const [status, reason] =
+                            m.how === 'reject'
+                                ? [603, 'Decline']
+                                : m.how === 'busy'
+                                  ? [486, 'Busy Here']
+                                  : [480, 'Temporarily Unavailable'];
+                        call.reject(status, reason, 'rejected', `script: ${m.how || 'others'}`);
+                    } else {
+                        await call.hangup();
+                    }
+                    return { ok: true };
+                default:
+                    return { error: `Unknown action ${String(m.action)}`, reason: 'BAD_REQUEST' };
+            }
+        } finally {
+            r.busy = false;
+            this.touchRoute(r);
+        }
+    }
+
+    /** Plays a text or a file; a key ends it early and is kept for the next question */
+    private async routePlay(r: Routed, m: RouteRequest): Promise<Record<string, unknown>> {
+        let audio: Int16Array;
+        try {
+            audio = await this.audio.load(m);
+        } catch (e) {
+            return { error: (e as Error).message, reason: 'BAD_REQUEST' };
+        }
+        const rtp = r.call.rtp;
+        if (!rtp) {
+            return { error: 'The call has ended', reason: 'NOT_CONNECTED' };
+        }
+        r.digits.length = 0;
+        const stop = (): void => rtp.stopPlaying();
+        if (m.stopOnDigit !== false) {
+            r.call.on('dtmf', stop);
+        }
+        try {
+            await rtp.play(concat(audio, silence(300)));
+        } catch {
+            return { error: 'The call ended while it was spoken', reason: 'NOT_CONNECTED' };
+        } finally {
+            r.call.removeListener('dtmf', stop);
+        }
+        return { ok: true };
+    }
+
+    /** The next key: one pressed already (during the message), else the first within the time; '' = none */
+    private routeDigit(r: Routed, sec: number): Promise<string> {
+        if (r.digits.length) {
+            return Promise.resolve(r.digits.shift() as string);
+        }
+        return new Promise(resolve => {
+            const timer: { id?: unknown } = {};
+            const h: { key?: () => void; end?: () => void } = {};
+            const finish = (d: string): void => {
+                this.timers.clearTimeout(timer.id);
+                r.call.removeListener('dtmf', h.key as () => void);
+                r.call.removeListener('end', h.end as () => void);
+                resolve(d);
+            };
+            const onKey = (): void => finish(r.digits.shift() || '');
+            const onEnd = (): void => finish('');
+            h.key = onKey;
+            h.end = onEnd;
+            timer.id = this.timers.setTimeout(() => finish(''), sec * 1000);
+            r.call.on('dtmf', onKey);
+            r.call.once('end', onEnd);
+        });
+    }
+
+    /**
+     * Puts the caller through: the phone calls the number itself, the caller hears the ringing tone, and when it is
+     * answered both calls are joined (the audio of each is passed to the other) until one side hangs up.
+     */
+    private async transfer(r: Routed, m: RouteRequest): Promise<Record<string, unknown>> {
+        const a = r.call;
+        const number = cleanNumber(m.to);
+        if (!number) {
+            return { error: 'No number to put through to', reason: 'BAD_REQUEST' };
+        }
+        const verdict = checkNumber(number, this.config.allowList);
+        if (!verdict.ok) {
+            return { error: verdict.error, reason: 'NOT_ALLOWED' };
+        }
+        const b = new Call(this.callOptions(number));
+        this.legs.set(b.callId, b);
+        void b.ended.then(() => this.legs.delete(b.callId));
+        // the caller hangs up while it rings there: cancel the second call
+        const onCallerGone = (): void => {
+            if (b.state === 'dialing' || b.state === 'ringing') {
+                b.cancel('cancelled');
+            }
+        };
+        a.once('end', onCallerGone);
+        let ringing = true;
+        const ring = async (): Promise<void> => {
+            // German ringing tone: 425 Hz, 1 s on, 4 s off
+            while (ringing && a.state === 'connected' && a.rtp) {
+                await a.rtp.play(concat(tone(425, 1000, 0.15), silence(4000))).catch(() => undefined);
+            }
+        };
+        void ring();
+        this.log.info(`Putting ${a.number || 'the caller'} through to ${number}`);
+        const answered = await b.dial(clamp(m.ringSec, 5, 120, 30)).catch(() => false);
+        ringing = false;
+        a.rtp?.stopPlaying();
+        a.removeListener('end', onCallerGone);
+        if (!answered || a.state !== 'connected' || !a.rtp || !b.rtp) {
+            if (b.state === 'connected') {
+                await b.hangup();
+            }
+            await b.ended;
+            this.record({
+                direction: 'out',
+                number,
+                name: '',
+                result: b.result,
+                seconds: b.seconds,
+                label: 'transfer',
+            });
+            const result = a.state !== 'connected' ? 'cancelled' : b.result || 'no-answer';
+            this.log.info(`Putting through to ${number}: ${result}`);
+            return { ok: true, result, answered: false };
+        }
+        const ar = a.rtp;
+        const br = b.rtp;
+        const toB = (pcm: Int16Array): void => br.feed(pcm);
+        const toA = (pcm: Int16Array): void => ar.feed(pcm);
+        ar.on('audio', toB);
+        br.on('audio', toA);
+        this.setLimit(b, this.config.maxTalkSec ?? 900);
+        this.log.info(`${a.number || 'The caller'} is connected with ${number}`);
+        await Promise.race([a.ended, b.ended]);
+        ar.removeListener('audio', toB);
+        br.removeListener('audio', toA);
+        this.clearLimit(b);
+        for (const c of [a, b]) {
+            if (c.state === 'connected') {
+                await c.hangup().catch(() => undefined);
+            }
+        }
+        await b.ended;
+        this.record({
+            direction: 'out',
+            number,
+            name: b.name,
+            result: b.result,
+            seconds: b.seconds,
+            label: 'transfer',
+        });
+        return { ok: true, result: 'answered', answered: true, seconds: b.seconds };
     }
 
     /** Waits while a call rings; over at once when it ends (the caller hung up or another phone answered). */

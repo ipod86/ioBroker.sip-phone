@@ -158,5 +158,6 @@
     "Encrypt the audio (SRTP)": "Cifra l'audio (SRTP)",
     "On: calls without encrypted audio are refused; only with the transport TLS, its keys travel in SIP": "Attivo: le chiamate senza audio cifrato vengono rifiutate; solo con il trasporto TLS, le chiavi viaggiano in SIP",
     "Off (encrypted only when the caller offers it)": "Disattivo (cifrato solo se il chiamante lo offre)",
-    "On": "Attivo"
+    "On": "Attivo",
+    "A script decides (Blockly)": "Decide uno script (Blockly)"
 }
