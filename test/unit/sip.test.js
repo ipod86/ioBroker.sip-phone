@@ -71,6 +71,32 @@ describe('SIP messages', () => {
     });
 });
 
+describe('SIP over a stream (TLS)', () => {
+    const msg = body => `SIP/2.0 200 OK\r\nVia: SIP/2.0/TLS 1.2.3.4:5061\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`;
+
+    it('cuts two messages, skips keepalive line breaks and keeps an incomplete rest', () => {
+        const one = msg('');
+        const two = msg('v=0 äöü');
+        const third = msg('0123456789');
+        const buf = Buffer.from(`\r\n\r\n${one}\r\n${two}${third.slice(0, third.length - 3)}`);
+        const { messages, rest } = sip.splitStream(buf);
+        assert.equal(messages.length, 2);
+        assert.equal(messages[0].toString(), one);
+        assert.equal(sip.parse(messages[1]).body, 'v=0 äöü');
+        assert.equal(rest.toString(), third.slice(0, third.length - 3));
+        const done = sip.splitStream(Buffer.concat([rest, Buffer.from('789')]));
+        assert.equal(done.messages.length, 1);
+        assert.equal(done.rest.length, 0);
+    });
+
+    it('waits for the end of the header and reads the compact form "l:"', () => {
+        assert.equal(sip.splitStream(Buffer.from('SIP/2.0 200 OK\r\nl: 2')).messages.length, 0);
+        const { messages, rest } = sip.splitStream(Buffer.from('OPTIONS sip:a@b SIP/2.0\r\nl: 2\r\n\r\nab'));
+        assert.equal(messages.length, 1);
+        assert.equal(rest.length, 0);
+    });
+});
+
 describe('Digest', () => {
     it('matches the example of RFC 2617 (qop=auth)', () => {
         const ch = parseChallenge(

@@ -20,6 +20,8 @@ import type { Failure, Logger, Timers } from './types';
 export interface PhoneConfig {
     registrar: string;
     registrarPort: number;
+    /** udp, or tls: SIP over an encrypted connection */
+    transport: 'udp' | 'tls';
     /** SIP domain of an online provider, '' = the registrar (FRITZ!Box) */
     domain: string;
     username: string;
@@ -303,6 +305,7 @@ export class Phone extends EventEmitter {
         this.ua = new SipUA({
             registrar: opts.config.registrar,
             registrarPort: opts.config.registrarPort,
+            transport: opts.config.transport,
             domain: opts.config.domain,
             authUsername: opts.config.authUsername,
             username: opts.config.username,

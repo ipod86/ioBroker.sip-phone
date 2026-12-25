@@ -156,6 +156,7 @@ class SipPhone extends utils.Adapter {
                 config: {
                     registrar: String(c.registrar || '').trim(),
                     registrarPort: int(c.registrarPort, 1, 65535, 5060),
+                    transport: c.transport === 'tls' ? 'tls' : 'udp',
                     domain,
                     username: String(c.username).trim(),
                     authUsername: String(c.authUsername || '').trim(),

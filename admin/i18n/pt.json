@@ -150,5 +150,9 @@
     "SIP domain (online provider)": "Domínio SIP (provedor online)",
     "Only for an online provider, e.g. tel.t-online.de or sip.linphone.org; empty = FRITZ!Box": "Apenas para um provedor online, p. ex. tel.t-online.de ou sip.linphone.org; vazio = FRITZ!Box",
     "Authentication name": "Nome de autenticação",
-    "Only if the provider names one; empty = user name": "Apenas se o provedor indicar um; vazio = nome de usuário"
+    "Only if the provider names one; empty = user name": "Apenas se o provedor indicar um; vazio = nome de usuário",
+    "Transport": "Transporte",
+    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet": "O TLS cifra o SIP e o login (porta 5061, p. ex. secure.dus.net); o áudio ainda não é cifrado",
+    "UDP (FRITZ!Box, most providers)": "UDP (FRITZ!Box, a maioria dos provedores)",
+    "TLS (encrypted)": "TLS (cifrado)"
 }
