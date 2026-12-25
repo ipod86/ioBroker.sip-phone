@@ -410,6 +410,8 @@ export interface Phrases {
     greetingNamed: string;
     /** The conversation partner does not know the language of the call */
     languageUnsupported: string;
+    /** A script handed the call to the agent, but no PIN is set */
+    noPinSet: string;
     /** Answering machine: greeting before the beep */
     voicemailGreeting: string;
     /** Answering machine: after the message */
@@ -470,6 +472,7 @@ const PHRASES: Record<string, Phrases> = {
         introNamed: '{hello}, {name}, hier ist ioBroker.',
         greetingNamed: '{name}, was kann ich für dich tun?',
         languageUnsupported: 'Am Telefon verstehe ich nur Deutsch und Englisch. Auf Wiederhören.',
+        noPinSet: 'Die Steuerung ist ohne PIN nicht freigegeben. Auf Wiederhören.',
         voicemailGreeting:
             'Hallo, im Moment ist leider niemand erreichbar. Bitte hinterlassen Sie nach dem Ton eine Nachricht mit Ihrem Namen und Ihrer Rückrufnummer.',
         voicemailThanks: 'Vielen Dank für Ihre Nachricht. Auf Wiederhören.',
@@ -516,6 +519,7 @@ const PHRASES: Record<string, Phrases> = {
         introNamed: '{hello}, {name}, this is ioBroker.',
         greetingNamed: '{name}, what can I do for you?',
         languageUnsupported: 'On the phone I understand only German and English. Goodbye.',
+        noPinSet: 'Control is not allowed without a PIN. Goodbye.',
         voicemailGreeting:
             'Hello, nobody can take your call right now. Please leave a message with your name and number after the tone.',
         voicemailThanks: 'Thank you for your message. Goodbye.',
@@ -562,6 +566,7 @@ const PHRASES: Record<string, Phrases> = {
         introNamed: '{hello}, {name}, это ioBroker.',
         greetingNamed: '{name}, чем могу помочь?',
         languageUnsupported: 'По телефону я понимаю только немецкий и английский. До свидания.',
+        noPinSet: 'Управление без PIN-кода не разрешено. До свидания.',
         voicemailGreeting:
             'Здравствуйте, сейчас никто не может ответить. Пожалуйста, оставьте после сигнала сообщение со своим именем и номером телефона.',
         voicemailThanks: 'Спасибо за сообщение. До свидания.',

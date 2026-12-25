@@ -396,6 +396,14 @@ class SipPhone extends utils.Adapter {
         }
         // an outgoing call has greeted the person already: the PIN prompt goes without "hello, this is ioBroker"
         const prompt = context ? phrasesFor(language).pinOnly : undefined;
+        if (rule.fromScript && rule.pin !== false && pinOf(this.config.agentPin) === '') {
+            // a script may hand any caller over: without a PIN anybody could control ioBroker
+            this.log.warn(
+                `Call with ${call.number || 'anonymous'}: a script handed it to the agent, but no agent PIN is set (tab Incoming calls)`,
+            );
+            await this.sayAndHangUp(call, phrasesFor(language).noPinSet, language, timers);
+            return;
+        }
         if (rule.pin !== false && !(await this.pinPassed(call, language, timers, prompt))) {
             return;
         }

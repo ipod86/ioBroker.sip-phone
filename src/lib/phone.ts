@@ -82,6 +82,8 @@ const MAX_DELAY_MS = 10_000;
 export const ROUTE_WAIT_MS = 3000;
 /** A connected call of the scripts is hung up when no script command comes for this long */
 const ROUTE_IDLE_MS = 60_000;
+/** Pause after each message of a script */
+const ROUTE_PAUSE_MS = 800;
 
 /** A new incoming call handed to the scripts (state call.incoming) */
 export interface IncomingEvent {
@@ -132,6 +134,8 @@ export interface IncomingRule {
     greeting?: string;
     /** Ask for the PIN of the settings before the agent (default true) */
     pin?: boolean;
+    /** Handed over by a script (route "agent"): without a PIN in the settings the agent is refused */
+    fromScript?: boolean;
 }
 
 /**
@@ -636,6 +640,7 @@ export class Phone extends EventEmitter {
                         action: 'agent',
                         pin: m.pin !== false,
                         language: m.language || '',
+                        fromScript: true,
                     });
                     return { ok: true };
                 case 'voicemail':
@@ -670,7 +675,10 @@ export class Phone extends EventEmitter {
         }
     }
 
-    /** Plays a text or a file; a key ends it early and is kept for the next question */
+    /**
+     * Plays a text or a file with a pause after it; a key ends it early and is kept for the next question. A key
+     * pressed before skips the message, so a menu of several messages stops at the first key.
+     */
     private async routePlay(r: Routed, m: RouteRequest): Promise<Record<string, unknown>> {
         let audio: Int16Array;
         try {
@@ -682,13 +690,16 @@ export class Phone extends EventEmitter {
         if (!rtp) {
             return { error: 'The call has ended', reason: 'NOT_CONNECTED' };
         }
-        r.digits.length = 0;
+        if (m.stopOnDigit !== false && r.digits.length) {
+            return { ok: true, skipped: true };
+        }
         const stop = (): void => rtp.stopPlaying();
         if (m.stopOnDigit !== false) {
             r.call.on('dtmf', stop);
         }
         try {
-            await rtp.play(concat(audio, silence(300)));
+            // time to think between the parts of a menu
+            await rtp.play(concat(audio, silence(ROUTE_PAUSE_MS)));
         } catch {
             return { error: 'The call ended while it was spoken', reason: 'NOT_CONNECTED' };
         } finally {
