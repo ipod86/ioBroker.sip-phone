@@ -283,13 +283,15 @@ other than the registrar is ignored.
 
 Instead of the FRITZ!Box the adapter can register directly at an online SIP provider: enter the **SIP domain** of the
 account. The registrar may then stay empty: the servers are found through DNS SRV (`_sip._udp.<domain>`), and SIP from
-each of them is accepted. The shortest registration time the provider asks for (423 Interval Too Brief) is used.
+each of them is accepted, as well as from the servers of the SIP domain when a registrar (proxy) is entered. The
+route set of the provider (Record-Route) is kept for ACK, BYE and INFO. The shortest registration time the provider asks for (423 Interval Too Brief) is used.
 At the start and the stop only this phone signs off; the other devices of the account stay registered.
 
-| Provider                    | Registrar | SIP domain         | User name               | Password                            |
-| --------------------------- | --------- | ------------------ | ----------------------- | ----------------------------------- |
-| Deutsche Telekom (own line) | empty     | `tel.t-online.de`  | the number, `+49…`      | empty: the line itself is the login |
-| Linphone (free, SIP only)   | empty     | `sip.linphone.org` | the name of the account | the password of the account         |
+| Provider                    | Registrar       | SIP domain         | User name               | Password                            |
+| --------------------------- | --------------- | ------------------ | ----------------------- | ----------------------------------- |
+| Deutsche Telekom (own line) | empty           | `tel.t-online.de`  | the number, `+49…`      | empty: the line itself is the login |
+| Linphone (free, SIP only)   | empty           | `sip.linphone.org` | the name of the account | the password of the account         |
+| dus.net                     | `proxy.dus.net` | `dus.net`          | the account, `000…`     | the password of the account         |
 
 Only UDP is supported (no TLS/SRTP). With the Telekom the adapter registers in addition to the FRITZ!Box, and incoming
 calls may be offered to both. Let the rule for unknown numbers stay at "leave to the other phones", so that the FRITZ!Box keeps
@@ -304,7 +306,7 @@ ringing.
 
 ### **WORK IN PROGRESS**
 
-- (@ipod86) Online SIP providers: SIP domain and authentication name, servers from DNS SRV, registration time of the provider; tested with the Telekom and Linphone
+- (@ipod86) Online SIP providers: SIP domain and authentication name, servers from DNS SRV, registration time of the provider; Record-Route; tested with the Telekom, Linphone and dus.net
 
 ### 0.1.9 (2026-12-24)
 
