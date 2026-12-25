@@ -748,6 +748,8 @@ export class SipUA extends EventEmitter {
         }
         const headers: sip.HeaderList = [
             ...(req.headers.via || []).map((v): [string, string] => ['Via', v]),
+            // proxies that record-route get their entries back, so ACK and BYE find the way (RFC 3261 12.1.1)
+            ...(req.headers['record-route'] || []).map((v): [string, string] => ['Record-Route', v]),
             ['From', sip.first(req, 'from')],
             ['To', to],
             ['Call-ID', sip.first(req, 'call-id')],

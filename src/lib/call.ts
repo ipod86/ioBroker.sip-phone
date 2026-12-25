@@ -70,6 +70,8 @@ export class Call extends EventEmitter {
     private readonly localTag = sip.randomId(6);
     private remoteTag = '';
     private remoteTarget = '';
+    /** Route set of the dialog from Record-Route (RFC 3261 12.1): the proxies that stay in the path */
+    private routeSet: string[] = [];
     private cseq = Math.floor(Math.random() * 1000) + 1;
     readonly startedAt = Date.now();
     connectedAt = 0;
@@ -128,6 +130,7 @@ export class Call extends EventEmitter {
         call.remoteParty = withoutTag(from);
         call.localParty = withoutTag(sip.first(req, 'to'));
         call.remoteTarget = sip.uriOf(sip.first(req, 'contact')) || sip.uriOf(from) || '';
+        call.routeSet = recordRoutes(req);
         call.invite = { req, reply, offer: parseSdp(req.body) };
         call.state = 'ringing';
         reply(180, 'Ringing', { toTag: call.localTag, headers: [['Contact', call.ua.contactValue()]] });
@@ -316,6 +319,8 @@ export class Call extends EventEmitter {
         }
         this.remoteTag = sip.param(sip.first(res, 'to'), 'tag') || '';
         this.remoteTarget = sip.uriOf(sip.first(res, 'contact')) || this.inviteUri;
+        // the caller's route set is the Record-Route of the answer in reverse order
+        this.routeSet = recordRoutes(res).reverse();
         this.name = sip.displayName(sip.first(res, 'to')) || this.name;
         this.sendAck(res);
         this.ua.on('invite-2xx-again', this.onRetransmitted2xx);
@@ -367,7 +372,7 @@ export class Call extends EventEmitter {
             to: sip.first(res, 'to'),
             callId: this.callId,
             cseq: seq,
-            headers: [['Contact', this.ua.contactValue()]],
+            headers: [...this.routeHeaders(), ['Contact', this.ua.contactValue()]],
         });
     }
 
@@ -443,6 +448,11 @@ export class Call extends EventEmitter {
         this.result = 'confirmed';
     }
 
+    /** Route headers of the dialog (loose routing) */
+    private routeHeaders(): sip.HeaderList {
+        return this.routeSet.map((r): [string, string] => ['Route', r]);
+    }
+
     /**
      * Sends a request inside the dialog.
      */
@@ -455,7 +465,7 @@ export class Call extends EventEmitter {
                 to: this.toValue(),
                 callId: this.callId,
                 cseq,
-                headers: [['Contact', this.ua.contactValue()]],
+                headers: [...this.routeHeaders(), ['Contact', this.ua.contactValue()]],
                 body: o.body,
                 contentType: o.contentType,
             }),
@@ -571,4 +581,12 @@ export class Call extends EventEmitter {
 /** A From or To value without its tag */
 function withoutTag(value: string): string {
     return value.replace(/;\s*tag=[^;>\s]*/i, '').trim();
+}
+
+/** The Record-Route entries of a message, one per proxy, in the order of the message */
+function recordRoutes(msg: sip.SipMessage): string[] {
+    return (msg.headers['record-route'] || [])
+        .flatMap(v => v.split(/,(?=\s*<)/))
+        .map(v => v.trim())
+        .filter(Boolean);
 }
