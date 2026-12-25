@@ -74,17 +74,18 @@ authentication) and:
 
 ## Commands (`sendTo`)
 
-| Command       | Message                                                                                                                                                                                 | Answer                                                                                                    |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, startDelayMs?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                                                      | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
-| `ask`         | `{to, text \| file, answers?, repeat?, timeoutSec?, ringSec?, startDelayMs?, confirmText?, confirmDelayMs?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
-| `say`         | `{text \| file, call?}`                                                                                                                                                                 | `{ok}` when spoken                                                                                        |
-| `sendDtmf`    | `{digits, call?}`                                                                                                                                                                       | `{ok}`                                                                                                    |
-| `hangup`      | `{call?}`                                                                                                                                                                               | `{ok}`                                                                                                    |
-| `getCalls`    | `{}`                                                                                                                                                                                    | `{calls: [...]}`                                                                                          |
-| `getStatus`   | `{}`                                                                                                                                                                                    | `{registered, status, …}`                                                                                 |
-| `getContacts` | `{}`                                                                                                                                                                                    | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
-| `help`        | `{}`                                                                                                                                                                                    | `{help, commands}`                                                                                        |
+| Command       | Message                                                                                                                                                                                               | Answer                                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, startDelayMs?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                                                                    | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
+| `ask`         | `{to, text \| file, answers?, repeat?, timeoutSec?, ringSec?, startDelayMs?, confirmText?, confirmDelayMs?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list               | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
+| `say`         | `{text \| file, call?}`                                                                                                                                                                               | `{ok}` when spoken                                                                                        |
+| `sendDtmf`    | `{digits, call?}`                                                                                                                                                                                     | `{ok}`                                                                                                    |
+| `route`       | `{call?, action: 'answer' \| 'play' \| 'digit' \| 'transfer' \| 'agent' \| 'voicemail' \| 'end', text?, file?, stopOnDigit?, timeoutSec?, to?, ringSec?, pin?, how?}` — for a call of `call.incoming` | `{ok}`; `digit`: `{ok, digit}`; `transfer`: `{ok, answered, result}`                                      |
+| `hangup`      | `{call?}`                                                                                                                                                                                             | `{ok}`                                                                                                    |
+| `getCalls`    | `{}`                                                                                                                                                                                                  | `{calls: [...]}`                                                                                          |
+| `getStatus`   | `{}`                                                                                                                                                                                                  | `{registered, status, …}`                                                                                 |
+| `getContacts` | `{}`                                                                                                                                                                                                  | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
+| `help`        | `{}`                                                                                                                                                                                                  | `{help, commands}`                                                                                        |
 
 `result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `missed` (an incoming
 caller hung up before), `failed`. Errors are
@@ -243,7 +244,8 @@ asks for none; without an agent PIN in the settings key 3 is not offered.
 
 ## Blockly
 
-The category **SendTo** of the Blockly editor has blocks for the phone:
+The blocks of the phone have their own category **Phone** in the Blockly editor (scripts made with the older blocks
+from the category SendTo keep working):
 
 - **call** — number or contact, text, how often it is spoken. Blocks under "when done" run after the end of the call.
 - **call and ask for a key** — numbers or contacts one after the other (separated by commas), text, answers like
@@ -252,6 +254,43 @@ The category **SendTo** of the Blockly editor has blocks for the phone:
 - **send keys** and **hang up** for the running call.
 - **call result** — inside "when done": the pressed key, its answer, the result (`answered`, `busy` …), number,
   duration, heard text, attempts, or the error and its reason (`NO_ANSWER` when nobody confirmed).
+
+### Voice menus: incoming calls routed by a script
+
+A rule of the incoming calls with the action **A script decides (Blockly)** hands the call to the scripts: it rings,
+the state `call.incoming` names it (`{id, number, name, time, adapter}`), and a script decides with the command
+`route`. When no script takes it within 3 s, the default action of the settings applies, so no call is lost while the
+scripts are stopped. A connected call without commands for 60 s is hung up.
+
+The blocks of the part "Incoming calls" of the category Phone:
+
+- **when a call comes in at** — the trigger, with the instance.
+- **answer the call**, **say** a text or a file (a key interrupts it and is kept for the next question),
+  **key pressed, wait at most … s** (the key, or an empty text).
+- **put through to** — the phone calls the number (it must be in the allow list), the caller hears the ringing
+  tone, and when it is answered both calls are joined until one side hangs up. True when it was answered.
+- **hand over to the agent** (with or without the PIN), **answering machine** with an own greeting.
+- **end the call**: hang up, reject, busy, or leave to the other phones.
+- **caller** — number or name.
+
+Menus are functions of Blockly: a submenu returns to the main menu when its function ends, so "press 1 for the main
+menu" needs no extra blocks. Example of a main menu as a function that repeats until the caller hangs up:
+
+```
+when a call comes in at sip-phone.0
+    answer the call
+    say "Welcome"
+    call main menu
+    end the call: hang up
+
+to main menu
+    repeat while true
+        say "For the time press 1, for the weather 2, to hang up the star key"
+        set key to (key pressed, wait at most 10 s)
+        if key = 1:  say "It is " + time
+        else if key = 2:  call weather menu        ← returns here at its end
+        else:  break out of the loop
+```
 
 ## States
 
@@ -263,6 +302,7 @@ The category **SendTo** of the Blockly editor has blocks for the phone:
 | `call.direction`                                                                        | `out` or `in`                                                                           |
 | `call.number`, `call.name`, `call.id`, `call.startedAt`, `call.duration`, `call.result` | The current or last call                                                                |
 | `call.dtmf`                                                                             | Digits received in the current call                                                     |
+| `call.incoming`                                                                         | A call handed to the scripts (rule action "A script decides"), JSON                     |
 | `call.heard`, `call.answer`                                                             | In a conversation: the last words of the caller and the last answer of the agent        |
 | `call.dial` (writable)                                                                  | Write a number to call it; a text written to `call.say` shortly before is spoken        |
 | `call.say`, `call.play` (writable)                                                      | Text or audio URL: spoken into the running call, or remembered for the next `call.dial` |
@@ -322,6 +362,7 @@ The FRITZ!Box speaks only UDP to its IP phones: leave it at UDP without SRTP.
 
 - (@ipod86) Online SIP providers: SIP domain and authentication name, servers from DNS SRV, registration time of the provider; Record-Route; tested with the Telekom, Linphone and dus.net
 - (@ipod86) Encryption: SIP over TLS and the audio over SRTP; tested with dus.net
+- (@ipod86) Voice menus: incoming calls routed by a script, putting through; own Blockly category Phone
 
 ### 0.1.9 (2026-12-24)
 
