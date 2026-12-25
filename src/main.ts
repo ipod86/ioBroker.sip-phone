@@ -1466,7 +1466,7 @@ class SipPhone extends utils.Adapter {
         this.startError = '';
         void this.background(this.registerPort(phone.ua.localPort));
         this.log.info(
-            `SIP phone ${this.config.username} on ${phone.ua.localIp}:${phone.ua.localPort}, registrar ${this.config.registrar}`,
+            `SIP phone ${this.config.username} on ${phone.ua.localIp}:${phone.ua.localPort}, registrar ${this.config.registrar || this.config.domain}`,
         );
     }
 

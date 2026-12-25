@@ -432,7 +432,8 @@ export class SipUA extends EventEmitter {
      */
     expiresOf(res: sip.SipMessage): number {
         for (const c of res.headers.contact || []) {
-            if (sip.uriOf(c) === sip.uriOf(this.contactValue())) {
+            // providers add parameters to the URI (Telekom: ;uniq=…;user=phone): user, host and port decide
+            if (sip.uriOf(c).split(';')[0] === sip.uriOf(this.contactValue()).split(';')[0]) {
                 const e = Number(sip.param(c, 'expires'));
                 if (e > 0) {
                     return e;
@@ -440,7 +441,7 @@ export class SipUA extends EventEmitter {
             }
         }
         const e = Number(sip.first(res, 'expires'));
-        return e > 0 ? e : this.opts.expires;
+        return e > 0 ? e : Math.max(this.opts.expires, this.minExpires);
     }
 
     /**
