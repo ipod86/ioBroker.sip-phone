@@ -5,10 +5,13 @@
  * address (UniFi in front of the FRITZ!Box) the phone registers with the address the registrar saw (Via
  * received/rport) and keeps the mapping open with a keepalive.
  *
- * SIP from any other address than the registrar is dropped without an answer.
+ * SIP from any other address than the registrar is dropped without an answer. An account of an online provider has
+ * its own SIP domain: the servers come from DNS SRV, SIP from each of them is accepted, and only the own binding is
+ * removed (other devices of the account stay registered).
  */
 
 import * as dgram from 'node:dgram';
+import { isIPv4 } from 'node:net';
 import { promises as dns } from 'node:dns';
 import { EventEmitter } from 'node:events';
 // only for the bounded wait while the adapter stops, when its own timers are no longer available
@@ -24,8 +27,12 @@ export const TIMEOUT = 64 * T1; // Timer B / F: 32 s
 export type UaStatus = 'stopped' | 'registering' | 'registered' | 'auth failed' | 'unreachable' | 'failed';
 
 export interface UaOptions {
-    /** Address of the registrar (IP or name) */
+    /** Address of the registrar (IP or name); with an empty one the SIP domain is looked up (DNS SRV) */
     registrar: string;
+    /** SIP domain of the account (online providers); empty = the address of the registrar, as with a FRITZ!Box */
+    domain?: string;
+    /** Name for the authentication when it differs from the user name */
+    authUsername?: string;
     /** Its port, default 5060 */
     registrarPort?: number;
     /** User name of the IP phone */
@@ -104,6 +111,12 @@ export class SipUA extends EventEmitter {
     private readonly log: Logger;
     private socket: dgram.Socket | null = null;
     registrarIp = '';
+    /** Port the requests go to (from DNS SRV or the settings) */
+    targetPort = 5060;
+    /** Addresses SIP is accepted from: the registrar, and with DNS SRV every server of the domain */
+    private allowedIps = new Set<string>();
+    /** Shortest registration time the registrar accepts (423 Interval Too Brief) */
+    private minExpires = 0;
     localIp = '';
     localPort = 0;
     /** Address in Contact and Via: the own one, or the one the registrar saw (NAT) */
@@ -132,6 +145,8 @@ export class SipUA extends EventEmitter {
         const { timers, log, ...rest } = opts;
         this.opts = {
             registrarPort: 5060,
+            domain: '',
+            authUsername: '',
             displayName: '',
             localPort: 0,
             localAddress: '',
@@ -150,9 +165,51 @@ export class SipUA extends EventEmitter {
         return `sip:${this.opts.username}@${this.registrarHostForUri()}`;
     }
 
-    /** Host part used in URIs towards the registrar */
+    /** Host part used in URIs towards the registrar: the SIP domain, or the address of the FRITZ!Box */
     registrarHostForUri(): string {
-        return this.registrarIp || this.opts.registrar;
+        return this.opts.domain || this.registrarIp || this.opts.registrar;
+    }
+
+    /** An account of an online provider (own SIP domain): its other devices keep their registrations */
+    get provider(): boolean {
+        return !!this.opts.domain;
+    }
+
+    /**
+     * Finds the server: an IP address as given; a name through DNS SRV (_sip._udp, the servers of an online provider,
+     * e.g. tel.t-online.de has no address of its own) and otherwise its address. With an empty registrar the SIP
+     * domain is looked up.
+     */
+    async resolveTarget(): Promise<void> {
+        const name = this.opts.registrar || this.opts.domain;
+        this.allowedIps = new Set();
+        this.targetPort = this.opts.registrarPort;
+        if (isIPv4(name)) {
+            this.registrarIp = name;
+            this.allowedIps.add(name);
+            return;
+        }
+        const srv = await dns.resolveSrv(`_sip._udp.${name}`).catch(() => []);
+        srv.sort((a, b) => a.priority - b.priority || b.weight - a.weight);
+        for (const r of srv) {
+            const ips = await dns.resolve4(r.name).catch(() => [] as string[]);
+            for (const ip of ips) {
+                this.allowedIps.add(ip);
+            }
+            if (!this.registrarIp && ips.length) {
+                this.registrarIp = ips[0];
+                this.targetPort = r.port;
+            }
+        }
+        if (this.registrarIp) {
+            this.log.debug(
+                `DNS SRV of ${name}: ${[...this.allowedIps].join(', ')}, using ${this.registrarIp}:${this.targetPort}`,
+            );
+            return;
+        }
+        const found = await dns.lookup(name, { family: 4 });
+        this.registrarIp = found.address;
+        this.allowedIps.add(found.address);
     }
 
     /** From value of the phone, without tag */
@@ -171,8 +228,8 @@ export class SipUA extends EventEmitter {
      */
     async start(): Promise<void> {
         this.stopped = false;
-        const found = await dns.lookup(this.opts.registrar, { family: 4 });
-        this.registrarIp = found.address;
+        this.registrarIp = '';
+        await this.resolveTarget();
         this.localIp = this.opts.localAddress || (await this.routeAddress(this.registrarIp));
         const sock = dgram.createSocket('udp4');
         this.socket = sock;
@@ -238,7 +295,11 @@ export class SipUA extends EventEmitter {
         this.refreshTimer = null;
         this.keepaliveTimer = null;
         if (this.registered) {
-            await Promise.race([this.register(0, '*').catch(() => undefined), sleep(waitMs)]);
+            // an online provider: only this phone signs off, its other devices stay registered
+            await Promise.race([
+                this.register(0, this.provider ? undefined : '*').catch(() => undefined),
+                sleep(waitMs),
+            ]);
         }
         this.registered = false;
         for (const [, c] of this.clients) {
@@ -277,8 +338,9 @@ export class SipUA extends EventEmitter {
             return;
         }
         try {
-            if (firstRun) {
-                // learns the address the registrar sees, and removes leftovers of an earlier run
+            if (firstRun && !this.provider) {
+                // learns the address the registrar sees, and removes leftovers of an earlier run (FRITZ!Box: the
+                // account belongs to this phone alone; at an online provider other devices use it as well)
                 const res = await this.register(0, '*').catch((e: Error) => {
                     this.log.debug(`Removing old registrations: ${e.message}`);
                     return null;
@@ -288,6 +350,15 @@ export class SipUA extends EventEmitter {
                 }
             }
             let res = await this.register(this.opts.expires);
+            if (res.status === 423) {
+                // Interval Too Brief: the registrar names the shortest time (Telekom 1620 s)
+                const min = Number(sip.first(res, 'min-expires'));
+                if (min > 0 && min <= 86400 && min !== this.minExpires) {
+                    this.minExpires = min;
+                    this.log.info(`The registrar asks for a registration time of at least ${min} s`);
+                    res = await this.register(this.opts.expires);
+                }
+            }
             if (res.status === 200 && this.learnAddress(res)) {
                 // the address the registrar sees changed: register again with it
                 res = await this.register(this.opts.expires);
@@ -377,6 +448,9 @@ export class SipUA extends EventEmitter {
      */
     register(expires: number, contact?: '*'): Promise<sip.SipMessage> {
         const uri = `sip:${this.registrarHostForUri()}`;
+        if (expires > 0 && expires < this.minExpires) {
+            expires = this.minExpires;
+        }
         return this.requestWithAuth(cseq => ({
             method: 'REGISTER',
             uri,
@@ -416,7 +490,7 @@ export class SipUA extends EventEmitter {
             }
             spec = make(next());
             const value = authorize(ch, {
-                username: this.opts.username,
+                username: this.opts.authUsername || this.opts.username,
                 password: this.opts.password,
                 method: spec.method,
                 uri: spec.uri,
@@ -523,7 +597,7 @@ export class SipUA extends EventEmitter {
      * A datagram to the registrar
      */
     sendRaw(text: string): void {
-        this.socket?.send(text, this.opts.registrarPort, this.registrarIp, e => {
+        this.socket?.send(text, this.targetPort, this.registrarIp, e => {
             if (e) {
                 this.log.debug(`SIP send: ${e.message}`);
             }
@@ -531,8 +605,8 @@ export class SipUA extends EventEmitter {
     }
 
     private onDatagram(buf: Buffer, rinfo: dgram.RemoteInfo): void {
-        if (rinfo.address !== this.registrarIp) {
-            return; // only the registrar talks to this phone
+        if (!this.allowedIps.has(rinfo.address)) {
+            return; // only the registrar (or the servers of the SIP domain) talks to this phone
         }
         const msg = sip.parse(buf);
         if (!msg) {
