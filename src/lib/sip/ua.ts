@@ -115,6 +115,8 @@ export class SipUA extends EventEmitter {
     targetPort = 5060;
     /** Addresses SIP is accepted from: the registrar, and with DNS SRV every server of the domain */
     private allowedIps = new Set<string>();
+    /** Addresses whose SIP was ignored, logged once each */
+    private readonly droppedIps = new Set<string>();
     /** Shortest registration time the registrar accepts (423 Interval Too Brief) */
     private minExpires = 0;
     localIp = '';
@@ -201,15 +203,34 @@ export class SipUA extends EventEmitter {
                 this.targetPort = r.port;
             }
         }
-        if (this.registrarIp) {
-            this.log.debug(
-                `DNS SRV of ${name}: ${[...this.allowedIps].join(', ')}, using ${this.registrarIp}:${this.targetPort}`,
-            );
+        if (!this.registrarIp) {
+            const found = await dns.lookup(name, { family: 4 });
+            this.registrarIp = found.address;
+            this.allowedIps.add(found.address);
+        }
+        await this.addDomainServers(name);
+        this.log.debug(
+            `SIP servers of ${name}: ${[...this.allowedIps].join(', ')}, using ${this.registrarIp}:${this.targetPort}`,
+        );
+    }
+
+    /**
+     * A provider may send the ACK or BYE of a call from another server of its domain than the proxy (dus.net:
+     * INVITE from proxy.dus.net, ACK from dus.net): the servers of the SIP domain (DNS SRV and its address) are
+     * accepted as well.
+     */
+    private async addDomainServers(name: string): Promise<void> {
+        const domain = this.opts.domain;
+        if (!domain || domain === name || isIPv4(domain)) {
             return;
         }
-        const found = await dns.lookup(name, { family: 4 });
-        this.registrarIp = found.address;
-        this.allowedIps.add(found.address);
+        const srv = await dns.resolveSrv(`_sip._udp.${domain}`).catch(() => []);
+        const hosts = [domain, ...srv.map(r => r.name)];
+        for (const host of hosts) {
+            for (const ip of await dns.resolve4(host).catch(() => [] as string[])) {
+                this.allowedIps.add(ip);
+            }
+        }
     }
 
     /** From value of the phone, without tag */
@@ -607,7 +628,12 @@ export class SipUA extends EventEmitter {
 
     private onDatagram(buf: Buffer, rinfo: dgram.RemoteInfo): void {
         if (!this.allowedIps.has(rinfo.address)) {
-            return; // only the registrar (or the servers of the SIP domain) talks to this phone
+            // only the registrar (or the servers of the SIP domain) talks to this phone
+            if (!this.droppedIps.has(rinfo.address) && this.droppedIps.size < 20) {
+                this.droppedIps.add(rinfo.address);
+                this.log.debug(`SIP from ${rinfo.address}:${rinfo.port} ignored (not a server of the registrar)`);
+            }
+            return;
         }
         const msg = sip.parse(buf);
         if (!msg) {
