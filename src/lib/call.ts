@@ -303,6 +303,11 @@ export class Call extends EventEmitter {
         this.opts.timers.clearTimeout(ringTimer);
         const status = res.status || 0;
         if (status >= 300) {
+            // the reason of the provider (Reason/Warning headers) tells why a call was refused
+            const why = [sip.first(res, 'reason'), sip.first(res, 'warning')].filter(Boolean).join(' | ');
+            if (why) {
+                this.opts.log.info(`Call to ${this.number} refused by the provider: ${why}`);
+            }
             this.finish(
                 this.cancelRequested && status === 487 ? this.cancelResult : resultOf(status),
                 `${status} ${res.reason}`,
