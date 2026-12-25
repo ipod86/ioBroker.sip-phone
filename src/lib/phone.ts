@@ -22,6 +22,8 @@ export interface PhoneConfig {
     registrarPort: number;
     /** udp, or tls: SIP over an encrypted connection */
     transport: 'udp' | 'tls';
+    /** on: the audio is encrypted (SRTP) and calls without it are refused */
+    srtp: 'off' | 'on';
     /** SIP domain of an online provider, '' = the registrar (FRITZ!Box) */
     domain: string;
     username: string;
@@ -1028,6 +1030,7 @@ export class Phone extends EventEmitter {
             dtmfMode: this.config.dtmfMode,
             rtpPortMin: this.config.rtpPortMin,
             rtpPortMax: this.config.rtpPortMax,
+            srtp: this.config.srtp,
             timers: this.timers,
             log: this.log,
         };

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const sip = require('../../build/lib/sip/message');
 const { parseChallenge, authorize } = require('../../build/lib/sip/digest');
 const { buildSdp, parseSdp, pickCodec } = require('../../build/lib/sip/sdp');
+const srtp = require('../../build/lib/srtp');
 
 // the INVITE of the FRITZ!Box 6590 from stage 0 (shortened)
 const INVITE = [
@@ -94,6 +95,61 @@ describe('SIP over a stream (TLS)', () => {
         const { messages, rest } = sip.splitStream(Buffer.from('OPTIONS sip:a@b SIP/2.0\r\nl: 2\r\n\r\nab'));
         assert.equal(messages.length, 1);
         assert.equal(rest.length, 0);
+    });
+});
+
+describe('SRTP', () => {
+    const rtp = (seq, payload) => {
+        const h = Buffer.alloc(12);
+        h[0] = 0x80;
+        h[1] = 8;
+        h.writeUInt16BE(seq, 2);
+        h.writeUInt32BE(1234 * seq, 4);
+        h.writeUInt32BE(0xcafebabe, 8);
+        return Buffer.concat([h, payload]);
+    };
+    const key = { tag: 1, suite: 'AES_CM_128_HMAC_SHA1_80', keySalt: srtp.newKeySalt() };
+
+    it('derives the session keys of RFC 3711 B.3', () => {
+        const keySalt = Buffer.from('E1F97A0D3E018BE0D64FA32C06DE41390EC675AD498AFEEBB6960B3AABE6', 'hex');
+        const ctx = new srtp.SrtpContext({ tag: 1, suite: 'AES_CM_128_HMAC_SHA1_80', keySalt });
+        assert.equal(ctx.key.toString('hex'), 'c61e7a93744f39ee10734afe3ff7a087');
+        assert.equal(ctx.salt.toString('hex'), '30cbbc08863d8c85d49db34a9ae1');
+        assert.equal(ctx.auth.toString('hex'), 'cebe321f6ff7716b6fd4ab49af256a156d38baa4');
+    });
+
+    it('encrypts, authenticates and decrypts, also across the wrap of the sequence number', () => {
+        const tx = new srtp.SrtpContext(key);
+        const rx = new srtp.SrtpContext(key);
+        for (const seq of [65533, 65534, 65535, 0, 1, 2]) {
+            const plain = rtp(seq, Buffer.from(`audio ${seq}`));
+            const sealed = tx.protect(plain);
+            assert.equal(sealed.length, plain.length + 10);
+            assert.notDeepEqual(sealed.subarray(12, plain.length), plain.subarray(12));
+            assert.deepEqual(rx.unprotect(sealed), plain);
+        }
+    });
+
+    it('drops a changed packet and a packet with another key', () => {
+        const sealed = new srtp.SrtpContext(key).protect(rtp(7, Buffer.from('hello')));
+        const changed = Buffer.from(sealed);
+        changed[13] ^= 1;
+        assert.equal(new srtp.SrtpContext(key).unprotect(changed), null);
+        const other = { ...key, keySalt: srtp.newKeySalt() };
+        assert.equal(new srtp.SrtpContext(other).unprotect(sealed), null);
+    });
+
+    it('offers RTP/SAVP with a=crypto and reads it back', () => {
+        const line = srtp.cryptoLine(key);
+        const sdp = buildSdp({ address: '1.2.3.4', port: 4000, codecs: ['PCMA'], crypto: line });
+        assert.match(sdp, /m=audio 4000 RTP\/SAVP 8/);
+        const media = parseSdp(sdp);
+        assert.equal(media.proto, 'RTP/SAVP');
+        const back = srtp.parseCrypto(media.crypto[0]);
+        assert.equal(back.suite, 'AES_CM_128_HMAC_SHA1_80');
+        assert.deepEqual(back.keySalt, key.keySalt);
+        assert.equal(srtp.parseCrypto('1 AES_256_CM_HMAC_SHA1_80 inline:AAAA'), null);
+        assert.equal(parseSdp(buildSdp({ address: '1.2.3.4', port: 4000, codecs: ['PCMA'] })).proto, 'RTP/AVP');
     });
 });
 

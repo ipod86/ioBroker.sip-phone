@@ -154,5 +154,9 @@
     "Transport": "Transporte",
     "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet": "O TLS cifra o SIP e o login (porta 5061, p. ex. secure.dus.net); o áudio ainda não é cifrado",
     "UDP (FRITZ!Box, most providers)": "UDP (FRITZ!Box, a maioria dos provedores)",
-    "TLS (encrypted)": "TLS (cifrado)"
+    "TLS (encrypted)": "TLS (cifrado)",
+    "Encrypt the audio (SRTP)": "Cifrar o áudio (SRTP)",
+    "On: calls without encrypted audio are refused; only with the transport TLS, its keys travel in SIP": "Ligado: chamadas sem áudio cifrado são recusadas; só com o transporte TLS, as chaves viajam no SIP",
+    "Off (encrypted only when the caller offers it)": "Desligado (cifrado só quando quem liga oferece)",
+    "On": "Ligado"
 }
