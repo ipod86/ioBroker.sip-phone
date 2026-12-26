@@ -40,6 +40,7 @@ export class RtpSession extends EventEmitter {
     remote = { address: '', port: 0 };
     codec: Codec = { name: 'PCMA', pt: 8 };
     eventPt: number | null = null;
+    private readonly unknownPt = new Set<number>();
     private readonly ssrc = crypto.randomBytes(4).readUInt32BE(0);
     private seq = crypto.randomBytes(2).readUInt16BE(0);
     private ts = crypto.randomBytes(4).readUInt32BE(0);
@@ -291,6 +292,10 @@ export class RtpSession extends EventEmitter {
             }
         } else if ((pt === 0 || pt === 8) && this.listenerCount('audio')) {
             this.emit('audio', g711.decode(payload, pt === 0 ? 'PCMU' : 'PCMA'));
+        } else if (pt !== 0 && pt !== 8 && pt !== 13 && !this.unknownPt.has(pt)) {
+            // once per payload type: shows what the remote sends that is not used (e.g. events of another type)
+            this.unknownPt.add(pt);
+            this.opts.log.debug(`RTP: payload type ${pt} received but not used (${payload.length} bytes)`);
         }
     }
 
