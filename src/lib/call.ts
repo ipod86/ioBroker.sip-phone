@@ -640,6 +640,10 @@ export class Call extends EventEmitter {
         }
         if (method === 'CANCEL') {
             reply(200, 'OK');
+            const reason = sip.first(req, 'reason');
+            this.opts.log.debug(
+                `Call ${this.number || 'anonymous'}: CANCEL from the remote${reason ? ` (${reason})` : ''}`,
+            );
             if (this.invite && this.state === 'ringing') {
                 // the caller gave up while it rang
                 this.invite.reply(487, 'Request Terminated', { toTag: this.localTag });
