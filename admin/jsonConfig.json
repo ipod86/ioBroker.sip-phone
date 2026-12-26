@@ -740,10 +740,7 @@
                             "attr": "script",
                             "title": "Script (for \"A script decides\")",
                             "width": "22%",
-                            "root": "script.js",
-                            "customFilter": {
-                                "type": "script"
-                            },
+                            "types": ["script"],
                             "default": ""
                         },
                         {
