@@ -30,7 +30,7 @@
                 "transport": {
                     "type": "select",
                     "label": "Transport",
-                    "help": "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet",
+                    "help": "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net)",
                     "options": [
                         {
                             "value": "udp",

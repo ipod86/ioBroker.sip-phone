@@ -153,7 +153,7 @@
     "Authentication name": "认证名称",
     "Only if the provider names one; empty = user name": "仅当服务商提供时填写；留空 = 用户名",
     "Transport": "传输方式",
-    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet": "TLS 加密 SIP 和登录（端口 5061，例如 secure.dus.net）；音频尚未加密",
+    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net)": "TLS 加密 SIP 和登录（端口 5061，例如 secure.dus.net）",
     "UDP (FRITZ!Box, most providers)": "UDP（FRITZ!Box，大多数运营商）",
     "TLS (encrypted)": "TLS（加密）",
     "Encrypt the audio (SRTP)": "加密音频 (SRTP)",

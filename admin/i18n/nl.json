@@ -153,7 +153,7 @@
     "Authentication name": "Authenticatienaam",
     "Only if the provider names one; empty = user name": "Alleen als de provider er een noemt; leeg = gebruikersnaam",
     "Transport": "Transport",
-    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet": "TLS versleutelt SIP en de aanmelding (poort 5061, bijv. secure.dus.net); het geluid is nog niet versleuteld",
+    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net)": "TLS versleutelt SIP en de aanmelding (poort 5061, bijv. secure.dus.net)",
     "UDP (FRITZ!Box, most providers)": "UDP (FRITZ!Box, de meeste providers)",
     "TLS (encrypted)": "TLS (versleuteld)",
     "Encrypt the audio (SRTP)": "Geluid versleutelen (SRTP)",

@@ -275,7 +275,8 @@ The blocks of the part "Incoming calls" of the category Phone:
   messages of the menu are skipped until the next **key pressed** reads the key (switch off "a key interrupts" to say a
   message in any case). Write numbers as words ("press two"): a text to speech engine reads "the 3." as "the third".
 - **put through to** — the phone calls the number (it must be in the allow list or the contacts), the caller hears the ringing
-  tone, and when it is answered both calls are joined until one side hangs up. True when it was answered.
+  tone, and when it is answered both calls are joined until one side hangs up. True when it was answered. Such a call
+  counts for the calls per hour of the settings.
 - **hand over to the agent** (with or without the PIN), **answering machine** with an own greeting. With the PIN
   the call is refused while no agent PIN is set on the tab Incoming calls.
 - **listen to the answering machine** (with or without the PIN): the new messages with caller and time, 1 repeats,
@@ -341,7 +342,8 @@ Instead of the FRITZ!Box the adapter can register directly at an online SIP prov
 account. The registrar may then stay empty: the servers are found through DNS SRV (`_sip._udp.<domain>`), and SIP from
 each of them is accepted, as well as from the servers of the SIP domain when a registrar (proxy) is entered. The
 route set of the provider (Record-Route) is kept for ACK, BYE and INFO. The shortest registration time the provider asks for (423 Interval Too Brief) is used.
-At the start and the stop only this phone signs off; the other devices of the account stay registered.
+When the registration fails, the servers are looked up again, so a new address of the provider is found without a
+restart. At the start and the stop only this phone signs off; the other devices of the account stay registered.
 
 | Provider                    | Registrar       | SIP domain         | User name               | Password                            |
 | --------------------------- | --------------- | ------------------ | ----------------------- | ----------------------------------- |

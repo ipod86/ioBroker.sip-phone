@@ -153,7 +153,7 @@
     "Authentication name": "Имя для аутентификации",
     "Only if the provider names one; empty = user name": "Только если провайдер его указывает; пусто = имя пользователя",
     "Transport": "Транспорт",
-    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet": "TLS шифрует SIP и вход (порт 5061, напр. secure.dus.net); звук пока не шифруется",
+    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net)": "TLS шифрует SIP и вход (порт 5061, напр. secure.dus.net)",
     "UDP (FRITZ!Box, most providers)": "UDP (FRITZ!Box, большинство провайдеров)",
     "TLS (encrypted)": "TLS (зашифровано)",
     "Encrypt the audio (SRTP)": "Шифровать звук (SRTP)",

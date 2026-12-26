@@ -153,7 +153,7 @@
     "Authentication name": "Nome di autenticazione",
     "Only if the provider names one; empty = user name": "Solo se il provider ne indica uno; vuoto = nome utente",
     "Transport": "Trasporto",
-    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net); the audio is not encrypted yet": "TLS cifra SIP e l'accesso (porta 5061, ad es. secure.dus.net); l'audio non è ancora cifrato",
+    "TLS encrypts SIP and the login (port 5061, e.g. secure.dus.net)": "TLS cifra SIP e l'accesso (porta 5061, ad es. secure.dus.net)",
     "UDP (FRITZ!Box, most providers)": "UDP (FRITZ!Box, la maggior parte dei provider)",
     "TLS (encrypted)": "TLS (cifrato)",
     "Encrypt the audio (SRTP)": "Cifra l'audio (SRTP)",
