@@ -199,6 +199,7 @@ export class Call extends EventEmitter {
             timers: this.opts.timers,
             log: this.opts.log,
         });
+        rtp.localEventPt = EVENT_PT;
         this.rtp = rtp;
         try {
             await rtp.open();
@@ -332,6 +333,7 @@ export class Call extends EventEmitter {
             timers: this.opts.timers,
             log: this.opts.log,
         });
+        rtp.localEventPt = EVENT_PT;
         this.rtp = rtp;
         try {
             await rtp.open();
