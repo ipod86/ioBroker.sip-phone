@@ -296,7 +296,9 @@ At the start and the stop only this phone signs off; the other devices of the ac
 
 With the Telekom the adapter registers in addition to the FRITZ!Box, and incoming
 calls may be offered to both. Let the rule for unknown numbers stay at "leave to the other phones", so that the FRITZ!Box keeps
-ringing.
+ringing. The Telekom may offer one call to the same account more than once (one INVITE per registration, e.g. after
+a restart while an older registration is still valid): the adapter takes the first one and refuses the others with 482,
+so that the call is not ended as "accepted elsewhere". Keys are taken on the payload type of either side's SDP.
 
 ## Encryption (TLS and SRTP)
 
@@ -320,7 +322,7 @@ The FRITZ!Box speaks only UDP to its IP phones: leave it at UDP without SRTP.
 
 ### **WORK IN PROGRESS**
 
-- (@ipod86) Online SIP providers: SIP domain and authentication name, servers from DNS SRV, registration time of the provider; Record-Route; tested with the Telekom, Linphone and dus.net
+- (@ipod86) Online SIP providers: SIP domain and authentication name, servers from DNS SRV, registration time of the provider; Record-Route; a call offered twice to the same account and keys of the Telekom; tested with the Telekom, Linphone and dus.net
 - (@ipod86) Encryption: SIP over TLS and the audio over SRTP; tested with dus.net
 
 ### 0.1.9 (2026-12-24)
