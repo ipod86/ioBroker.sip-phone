@@ -17,6 +17,7 @@ import {
     type Contact,
     type IncomingEvent,
     type IncomingRule,
+    type MailboxResult,
     type RouteRequest,
     type TalkContext,
 } from './lib/phone';
@@ -195,6 +196,10 @@ class SipPhone extends utils.Adapter {
                 version: this.version,
                 talk: (call, rule, context) => this.talk(call, rule, timers, context),
                 voicemail: (call, rule) => this.voicemail(call, rule, timers),
+                mailbox:
+                    this.config.voicemailListen === false
+                        ? undefined
+                        : (call, rule) => this.scriptMailbox(call, rule, timers),
                 stt: this.transcriber(),
             });
             this.phone = phone;
@@ -529,8 +534,38 @@ class SipPhone extends utils.Adapter {
         return messagesOf((await this.getStateAsync('voicemail.messages'))?.val).filter(m => m.unread).length;
     }
 
+    /**
+     * A script lets the caller listen to the answering machine: with the PIN unless switched off, the star key
+     * leads back to the script.
+     */
+    private async scriptMailbox(call: Call, rule: IncomingRule, timers: Timers): Promise<MailboxResult> {
+        const contact = this.phone?.contactOf(call.number);
+        const language = (rule.language || contact?.language || this.systemLanguage || 'en').trim().toLowerCase();
+        if (rule.pin !== false) {
+            if (pinOf(this.config.agentPin) === '') {
+                // the messages are private: without a PIN anybody who calls could hear them
+                this.log.warn(
+                    `Call with ${call.number || 'anonymous'}: a script wants to play the answering machine with the PIN, but no agent PIN is set (tab Incoming calls)`,
+                );
+                try {
+                    const pcm = await this.loadAudio({ text: phrasesFor(language).noPinMailbox, language });
+                    if (call.state === 'connected') {
+                        await call.rtp?.play(concat(pcm, silence(200)));
+                    }
+                } catch (e) {
+                    this.log.debug(`Call with ${call.number}: ${(e as Error).message}`);
+                }
+                return 'noPin';
+            }
+            if (!(await this.pinPassed(call, language, timers, phrasesFor(language).pinOnly))) {
+                return 'ended';
+            }
+        }
+        return (await this.mailbox(call, language, timers, true)) === 'back' ? 'back' : 'ended';
+    }
+
     /** The caller listens to the messages of the answering machine. */
-    private mailbox(call: Call, language: string, timers: Timers): Promise<'agent' | 'ended'> {
+    private mailbox(call: Call, language: string, timers: Timers, back = false): Promise<'agent' | 'ended' | 'back'> {
         this.log.info(`Call with ${call.number || 'anonymous'}: listens to the answering machine`);
         return runMailbox(
             call,
@@ -547,7 +582,7 @@ class SipPhone extends utils.Adapter {
                     })),
                 remove: id => this.changeMessages(list => removeMessages(list, id)),
             },
-            { language },
+            { language, back },
         );
     }
 

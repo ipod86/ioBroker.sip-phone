@@ -97,7 +97,7 @@ export interface IncomingEvent {
 export interface RouteRequest extends AudioRequest {
     /** Id of the call from call.incoming; empty = the call the scripts have */
     call?: string;
-    action: 'answer' | 'play' | 'digit' | 'transfer' | 'agent' | 'voicemail' | 'end';
+    action: 'answer' | 'play' | 'digit' | 'transfer' | 'agent' | 'voicemail' | 'mailbox' | 'end';
     /** play: a key ends the message early (default true); the key is kept for "digit" */
     stopOnDigit?: boolean;
     /** digit: seconds to wait for a key (default 10) */
@@ -106,11 +106,14 @@ export interface RouteRequest extends AudioRequest {
     to?: string;
     /** transfer: seconds it may ring there (default 30) */
     ringSec?: number;
-    /** agent: ask for the PIN first (default true) */
+    /** agent, mailbox: ask for the PIN first (default true) */
     pin?: boolean;
     /** end: hangup, reject (603), busy (486) or others (480, the other phones may take it) */
     how?: 'hangup' | 'reject' | 'busy' | 'others';
 }
+
+/** How listening to the answering machine for a script ended */
+export type MailboxResult = 'back' | 'ended' | 'noPin';
 
 /** The call the scripts have: digits pressed since the last question, the timers */
 interface Routed {
@@ -320,6 +323,7 @@ export class Phone extends EventEmitter {
     private readonly limit: RateLimit;
     private readonly talk: ((call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>) | null;
     private readonly voicemail: ((call: Call, rule: IncomingRule) => Promise<void>) | null;
+    private readonly mailbox: ((call: Call, rule: IncomingRule) => Promise<MailboxResult>) | null;
     private readonly maxTimers = new WeakMap<Call, unknown>();
     private readonly stt: Transcriber | null;
     current: Call | null = null;
@@ -342,12 +346,15 @@ export class Phone extends EventEmitter {
         talk?: (call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>;
         /** Answering machine (rule action "voicemail"): greeting and message of the answered call */
         voicemail?: (call: Call, rule: IncomingRule) => Promise<void>;
+        /** A script lets the caller listen to the answering machine */
+        mailbox?: (call: Call, rule: IncomingRule) => Promise<MailboxResult>;
         /** Speech recognition for spoken answers of ask */
         stt?: Transcriber;
     }) {
         super();
         this.talk = opts.talk || null;
         this.voicemail = opts.voicemail || null;
+        this.mailbox = opts.mailbox || null;
         this.stt = opts.stt || null;
         this.config = opts.config;
         this.timers = opts.timers;
@@ -605,7 +612,7 @@ export class Phone extends EventEmitter {
         if (call.state === 'ended') {
             return { error: 'The call has ended', reason: 'NOT_CONNECTED' };
         }
-        const needsLine = ['play', 'digit', 'transfer', 'agent', 'voicemail'].includes(m.action);
+        const needsLine = ['play', 'digit', 'transfer', 'agent', 'voicemail', 'mailbox'].includes(m.action);
         if ((m.action === 'answer' || needsLine) && call.state === 'ringing') {
             if (this.waiting === call) {
                 this.waiting = null;
@@ -653,6 +660,26 @@ export class Phone extends EventEmitter {
                         await call.hangup();
                     }
                     return { ok: true };
+                case 'mailbox': {
+                    if (!this.mailbox) {
+                        return { error: 'Listening to the answering machine is off', reason: 'NOT_SUPPORTED' };
+                    }
+                    r.busy = true;
+                    const result = await this.mailbox(call, {
+                        number: '*',
+                        action: 'voicemail',
+                        pin: m.pin !== false,
+                        language: m.language || '',
+                        fromScript: true,
+                    });
+                    // the keys of the answering machine are not answers to the next question of the script
+                    r.digits.length = 0;
+                    return result === 'back'
+                        ? { ok: true }
+                        : result === 'noPin'
+                          ? { error: 'No agent PIN is set', reason: 'NO_PIN' }
+                          : { error: 'The call has ended', reason: 'NOT_CONNECTED' };
+                }
                 case 'end':
                     if (call.state === 'ringing') {
                         const [status, reason] =

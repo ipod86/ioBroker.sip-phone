@@ -18,7 +18,6 @@ export const AGENT_KEY = '9';
 const REPEAT = '1';
 const NEXT = '2';
 const DELETE = '5';
-const AGENT = AGENT_KEY;
 /** In the menu at the end: the messages heard before */
 const OLD = '1';
 
@@ -40,7 +39,12 @@ export interface MailboxOptions {
     keyMs?: number;
     /** Pause for a key after the menu at the end (ms), then goodbye */
     menuMs?: number;
+    /** Started by a script: the star key leads back to it instead of 9 to the agent, no goodbye at the end */
+    back?: boolean;
 }
+
+/** The key that leads back to the script */
+const BACK = '*';
 
 /** "0 1 7 0 1 2": a number is read digit by digit, without the stars of internal numbers */
 function spokenNumber(number: string): string {
@@ -92,9 +96,18 @@ export function mailboxOffer(unread: number, language: string): string {
  *
  * @returns agent = on to the conversation; ended = the call is over
  */
-export async function runMailbox(call: Call, deps: MailboxDeps, o: MailboxOptions): Promise<'agent' | 'ended'> {
+export async function runMailbox(
+    call: Call,
+    deps: MailboxDeps,
+    o: MailboxOptions,
+): Promise<'agent' | 'ended' | 'back'> {
     const phrases = phrasesFor(o.language);
     const p = phrases.mailbox;
+    /** The key that leaves: 9 to the agent, or the star key back to the script */
+    const AGENT = o.back ? BACK : AGENT_KEY;
+    const left: 'agent' | 'back' = o.back ? 'back' : 'agent';
+    const keysText = o.back ? p.keysBack : p.keys;
+    const leaveText = o.back ? p.offerBack : p.offerAgent;
     const connected = (): boolean => call.state === 'connected';
     /** Keys that mean something at the moment, the one that was pressed, and who waits for it */
     const keys = { valid: '', pressed: '', wake: null as (() => void) | null };
@@ -162,7 +175,7 @@ export async function runMailbox(call: Call, deps: MailboxDeps, o: MailboxOption
             }
             if (!keys.pressed && !hinted) {
                 hinted = true;
-                await say(p.keys);
+                await say(keysText);
             }
             const key = await waitKey(o.keyMs ?? 3000);
             if (key === REPEAT) {
@@ -187,29 +200,32 @@ export async function runMailbox(call: Call, deps: MailboxDeps, o: MailboxOption
         }
         for (const [i, m] of fresh.entries()) {
             if (await playMessage(m, i + 1)) {
-                return 'agent';
+                return left;
             }
         }
         let start = fresh.length ? p.noMore : p.noNew;
         while (connected()) {
             const old = (await deps.list()).filter(m => !m.unread);
             listenFor(old.length ? OLD + AGENT : AGENT);
-            await say([start, old.length ? p.offerOld : '', p.offerAgent].filter(Boolean).join(' '));
+            await say([start, old.length ? p.offerOld : '', leaveText].filter(Boolean).join(' '));
             const key = await waitKey(o.menuMs ?? 8000);
             if (key === AGENT) {
-                return 'agent';
+                return left;
             }
             if (key !== OLD) {
                 break;
             }
             for (const [i, m] of old.entries()) {
                 if (await playMessage(m, i + 1)) {
-                    return 'agent';
+                    return left;
                 }
             }
             start = p.noMoreOld;
         }
         listenFor('');
+        if (o.back) {
+            return connected() ? 'back' : 'ended';
+        }
         await say(phrases.goodbye);
     } catch (e) {
         if (connected()) {

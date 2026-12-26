@@ -74,18 +74,18 @@ authentication) and:
 
 ## Commands (`sendTo`)
 
-| Command       | Message                                                                                                                                                                                               | Answer                                                                                                    |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, startDelayMs?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                                                                    | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
-| `ask`         | `{to, text \| file, answers?, repeat?, timeoutSec?, ringSec?, startDelayMs?, confirmText?, confirmDelayMs?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list               | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
-| `say`         | `{text \| file, call?}`                                                                                                                                                                               | `{ok}` when spoken                                                                                        |
-| `sendDtmf`    | `{digits, call?}`                                                                                                                                                                                     | `{ok}`                                                                                                    |
-| `route`       | `{call?, action: 'answer' \| 'play' \| 'digit' \| 'transfer' \| 'agent' \| 'voicemail' \| 'end', text?, file?, stopOnDigit?, timeoutSec?, to?, ringSec?, pin?, how?}` — for a call of `call.incoming` | `{ok}`; `digit`: `{ok, digit}`; `transfer`: `{ok, answered, result}`                                      |
-| `hangup`      | `{call?}`                                                                                                                                                                                             | `{ok}`                                                                                                    |
-| `getCalls`    | `{}`                                                                                                                                                                                                  | `{calls: [...]}`                                                                                          |
-| `getStatus`   | `{}`                                                                                                                                                                                                  | `{registered, status, …}`                                                                                 |
-| `getContacts` | `{}`                                                                                                                                                                                                  | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
-| `help`        | `{}`                                                                                                                                                                                                  | `{help, commands}`                                                                                        |
+| Command       | Message                                                                                                                                                                                                            | Answer                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `call`        | `{to, text?, file?, voice?, repeat?, ringSec?, startDelayMs?, wait?, agent?, confirm?, agentPin?, agentGreeting?}`                                                                                                 | `{ok, call, number, result, seconds, agent?}`; after 15 s `{ok, pending: true, call}` unless `wait: true` |
+| `ask`         | `{to, text \| file, answers?, repeat?, timeoutSec?, ringSec?, startDelayMs?, confirmText?, confirmDelayMs?, speech?, language?, agent?, agentPin?, agentGreeting?}`; `to` may be a list                            | `{answer, label, text?, number, call, attempts, agent?}` or `{error, reason: 'NO_ANSWER', attempts}`      |
+| `say`         | `{text \| file, call?}`                                                                                                                                                                                            | `{ok}` when spoken                                                                                        |
+| `sendDtmf`    | `{digits, call?}`                                                                                                                                                                                                  | `{ok}`                                                                                                    |
+| `route`       | `{call?, action: 'answer' \| 'play' \| 'digit' \| 'transfer' \| 'agent' \| 'voicemail' \| 'mailbox' \| 'end', text?, file?, stopOnDigit?, timeoutSec?, to?, ringSec?, pin?, how?}` — for a call of `call.incoming` | `{ok}`; `digit`: `{ok, digit}`; `transfer`: `{ok, answered, result}`                                      |
+| `hangup`      | `{call?}`                                                                                                                                                                                                          | `{ok}`                                                                                                    |
+| `getCalls`    | `{}`                                                                                                                                                                                                               | `{calls: [...]}`                                                                                          |
+| `getStatus`   | `{}`                                                                                                                                                                                                               | `{registered, status, …}`                                                                                 |
+| `getContacts` | `{}`                                                                                                                                                                                                               | `{contacts: [{name, language?}]}` (without the numbers)                                                   |
+| `help`        | `{}`                                                                                                                                                                                                               | `{help, commands}`                                                                                        |
 
 `result` is one of `answered`, `confirmed`, `busy`, `no-answer`, `rejected`, `cancelled`, `missed` (an incoming
 caller hung up before), `failed`. Errors are
@@ -273,6 +273,9 @@ The blocks of the part "Incoming calls" of the category Phone:
   tone, and when it is answered both calls are joined until one side hangs up. True when it was answered.
 - **hand over to the agent** (with or without the PIN), **answering machine** with an own greeting. With the PIN
   the call is refused while no agent PIN is set on the tab Incoming calls.
+- **listen to the answering machine** (with or without the PIN): the new messages with caller and time, 1 repeats,
+  2 the next one, 5 deletes, at the end 1 for the old messages; the star key goes back to the script, which goes on
+  after the block. With the PIN nothing is played while no agent PIN is set (the command answers `NO_PIN`).
 - **end the call**: hang up, reject, busy, or leave to the other phones.
 - **caller** — number or name.
 
@@ -365,7 +368,7 @@ The FRITZ!Box speaks only UDP to its IP phones: leave it at UDP without SRTP.
 
 - (@ipod86) Online SIP providers: SIP domain and authentication name, servers from DNS SRV, registration time of the provider; Record-Route; tested with the Telekom, Linphone and dus.net
 - (@ipod86) Encryption: SIP over TLS and the audio over SRTP; tested with dus.net
-- (@ipod86) Voice menus: incoming calls routed by a script, putting through; own Blockly category Phone
+- (@ipod86) Voice menus: incoming calls routed by a script, putting through, listening to the answering machine; own Blockly category Phone
 
 ### 0.1.9 (2026-12-24)
 

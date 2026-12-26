@@ -63,9 +63,11 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
     let reg;
     let phone;
     let talks;
+    let mailboxes;
 
     beforeEach(async () => {
         talks = [];
+        mailboxes = [];
         reg = await startRegistrar({
             user: 'iobroker',
             password: 'secret',
@@ -101,6 +103,11 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
             timers,
             log,
             audio: { load: async () => tone(440, 300) },
+            mailbox: async (call, rule) => {
+                mailboxes.push(rule);
+                await call.rtp.play(tone(440, 600)); // the caller presses keys meanwhile
+                return rule.language === 'nopin' ? 'noPin' : 'back';
+            },
             talk: async (call, rule) => {
                 talks.push({ call, rule });
                 await call.rtp.play(tone(440, 400));
@@ -248,6 +255,21 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
             await waitFor(() => incoming.length === 1);
             await phone.route({ action: 'end', how: 'busy' });
             await waitFor(() => c.statuses.includes('486 INVITE'));
+        });
+
+        it('lets the caller listen to the answering machine and goes on with the script', async () => {
+            const c = reg.callPhone({ from: '<sip:**614@fritz.box>' });
+            await waitFor(() => incoming.length === 1);
+            setTimeout(() => reg.keyCall(c, '2'), 700);
+            assert.deepEqual(await phone.route({ action: 'mailbox' }), { ok: true });
+            assert.equal(mailboxes.length, 1);
+            assert.equal(mailboxes[0].pin, true);
+            assert.equal(mailboxes[0].fromScript, true);
+            // the keys of the answering machine are no answer to the next question
+            assert.deepEqual(await phone.route({ action: 'digit', timeoutSec: 1 }), { ok: true, digit: '' });
+            assert.equal((await phone.route({ action: 'mailbox', pin: false, language: 'nopin' })).reason, 'NO_PIN');
+            assert.equal(mailboxes[1].pin, false);
+            await phone.route({ action: 'end' });
         });
 
         it('puts the caller through and joins both calls until one hangs up', async () => {
