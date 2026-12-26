@@ -108,12 +108,22 @@ export interface RouteRequest extends AudioRequest {
     ringSec?: number;
     /** agent, mailbox: ask for the PIN first (default true) */
     pin?: boolean;
+    /** mailbox: key 3 calls the caller of a message back: allowed numbers and contacts (default), all (only with the PIN) or off */
+    callBack?: 'allowed' | 'all' | 'off';
     /** end: hangup, reject (603), busy (486) or others (480, the other phones may take it) */
     how?: 'hangup' | 'reject' | 'busy' | 'others';
 }
 
 /** How listening to the answering machine for a script ended */
 export type MailboxResult = 'back' | 'ended' | 'noPin';
+
+/** Calling back the caller of a message, from the answering machine of a script */
+export interface MailboxCallBack {
+    /** May this number be called back */
+    canCall(number: string): boolean;
+    /** Calls the number with the ringing tone for the caller and joins both calls; the caller stays on the line after it */
+    call(number: string): Promise<'answered' | 'no-answer' | 'ended'>;
+}
 
 /** The call the scripts have: digits pressed since the last question, the timers */
 interface Routed {
@@ -323,7 +333,8 @@ export class Phone extends EventEmitter {
     private readonly limit: RateLimit;
     private readonly talk: ((call: Call, rule: IncomingRule, context?: TalkContext) => Promise<void>) | null;
     private readonly voicemail: ((call: Call, rule: IncomingRule) => Promise<void>) | null;
-    private readonly mailbox: ((call: Call, rule: IncomingRule) => Promise<MailboxResult>) | null;
+    private readonly mailbox:
+        ((call: Call, rule: IncomingRule, callBack: MailboxCallBack | null) => Promise<MailboxResult>) | null;
     private readonly maxTimers = new WeakMap<Call, unknown>();
     private readonly stt: Transcriber | null;
     current: Call | null = null;
@@ -347,7 +358,7 @@ export class Phone extends EventEmitter {
         /** Answering machine (rule action "voicemail"): greeting and message of the answered call */
         voicemail?: (call: Call, rule: IncomingRule) => Promise<void>;
         /** A script lets the caller listen to the answering machine */
-        mailbox?: (call: Call, rule: IncomingRule) => Promise<MailboxResult>;
+        mailbox?: (call: Call, rule: IncomingRule, callBack: MailboxCallBack | null) => Promise<MailboxResult>;
         /** Speech recognition for spoken answers of ask */
         stt?: Transcriber;
     }) {
@@ -665,13 +676,43 @@ export class Phone extends EventEmitter {
                         return { error: 'Listening to the answering machine is off', reason: 'NOT_SUPPORTED' };
                     }
                     r.busy = true;
-                    const result = await this.mailbox(call, {
-                        number: '*',
-                        action: 'voicemail',
-                        pin: m.pin !== false,
-                        language: m.language || '',
-                        fromScript: true,
-                    });
+                    const pin = m.pin !== false;
+                    let mode = m.callBack || 'allowed';
+                    if (mode === 'all' && !pin) {
+                        this.log.warn(
+                            'Answering machine of a script: calling back all numbers needs the PIN, only allowed numbers are called back',
+                        );
+                        mode = 'allowed';
+                    }
+                    const callBack: MailboxCallBack | null =
+                        mode === 'off'
+                            ? null
+                            : {
+                                  canCall: number => this.mayPutThrough(cleanNumber(number), mode === 'all').ok,
+                                  call: async number => {
+                                      const res = await this.transfer(
+                                          r,
+                                          { action: 'transfer', to: number, ringSec: m.ringSec },
+                                          { anyNumber: mode === 'all', keepCaller: true },
+                                      );
+                                      return call.state !== 'connected'
+                                          ? 'ended'
+                                          : res.answered === true
+                                            ? 'answered'
+                                            : 'no-answer';
+                                  },
+                              };
+                    const result = await this.mailbox(
+                        call,
+                        {
+                            number: '*',
+                            action: 'voicemail',
+                            pin,
+                            language: m.language || '',
+                            fromScript: true,
+                        },
+                        callBack,
+                    );
                     // the keys of the answering machine are not answers to the next question of the script
                     r.digits.length = 0;
                     return result === 'back'
@@ -763,13 +804,36 @@ export class Phone extends EventEmitter {
      * Puts the caller through: the phone calls the number itself, the caller hears the ringing tone, and when it is
      * answered both calls are joined (the audio of each is passed to the other) until one side hangs up.
      */
-    private async transfer(r: Routed, m: RouteRequest): Promise<Record<string, unknown>> {
+    /** May a call be put through to this number: allow list or contacts, or any number but emergency numbers */
+    private mayPutThrough(number: string, anyNumber = false): { ok: boolean; error?: string } {
+        if (!number) {
+            return { ok: false, error: 'No number to put through to' };
+        }
+        const verdict = checkNumber(number, this.config.allowList);
+        if (
+            verdict.ok ||
+            (verdict.reason === 'NOT_ALLOWED' && !isEmergency(number) && (anyNumber || this.contactOf(number)))
+        ) {
+            return { ok: true };
+        }
+        return { ok: false, error: verdict.error };
+    }
+
+    /**
+     * Puts the caller through: a second call with the ringing tone for the caller, then both joined. Without keepCaller
+     * both end together; with it the caller stays on the line when the other side hangs up.
+     */
+    private async transfer(
+        r: Routed,
+        m: RouteRequest,
+        o: { anyNumber?: boolean; keepCaller?: boolean } = {},
+    ): Promise<Record<string, unknown>> {
         const a = r.call;
         const number = cleanNumber(m.to);
         if (!number) {
             return { error: 'No number to put through to', reason: 'BAD_REQUEST' };
         }
-        const verdict = checkNumber(number, this.config.allowList);
+        const verdict = this.mayPutThrough(number, o.anyNumber);
         if (!verdict.ok) {
             return { error: verdict.error, reason: 'NOT_ALLOWED' };
         }
@@ -825,7 +889,7 @@ export class Phone extends EventEmitter {
         ar.removeListener('audio', toB);
         br.removeListener('audio', toA);
         this.clearLimit(b);
-        for (const c of [a, b]) {
+        for (const c of o.keepCaller ? [b] : [a, b]) {
             if (c.state === 'connected') {
                 await c.hangup().catch(() => undefined);
             }

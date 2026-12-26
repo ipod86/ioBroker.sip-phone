@@ -31,6 +31,10 @@ export interface MailboxDeps {
     list(): Promise<VoicemailMessage[]>;
     heard(id: string): Promise<void>;
     remove(id: string): Promise<void>;
+    /** Started by a script: may the caller of a message be called back with key 3 */
+    canCall?(number: string): boolean;
+    /** Calls the number and joins both calls; the caller stays on the line after it */
+    callBack?(number: string): Promise<'answered' | 'no-answer' | 'ended'>;
 }
 
 export interface MailboxOptions {
@@ -45,6 +49,8 @@ export interface MailboxOptions {
 
 /** The key that leads back to the script */
 const BACK = '*';
+/** Started by a script: calls the caller of the message back */
+const CALL = '3';
 
 /** "0 1 7 0 1 2": a number is read digit by digit, without the stars of internal numbers */
 function spokenNumber(number: string): string {
@@ -152,10 +158,15 @@ export async function runMailbox(
         keys.pressed = '';
     };
 
+    /** Can the caller of this message be called back */
+    const callable = (m: VoicemailMessage): boolean =>
+        !!(o.back && deps.callBack && deps.canCall && m.number && deps.canCall(m.number));
+
     /** One message; true = on to the agent */
     const playMessage = async (m: VoicemailMessage, index: number): Promise<boolean> => {
         while (connected()) {
-            listenFor(REPEAT + NEXT + DELETE + AGENT);
+            const canCall = callable(m);
+            listenFor(REPEAT + NEXT + DELETE + AGENT + (canCall ? CALL : ''));
             await say(announcement(m, index, o.language));
             let pcm: Int16Array | null = null;
             try {
@@ -175,11 +186,21 @@ export async function runMailbox(
             }
             if (!keys.pressed && !hinted) {
                 hinted = true;
-                await say(keysText);
+                await say(canCall ? p.keysBackCall : keysText);
             }
             const key = await waitKey(o.keyMs ?? 3000);
             if (key === REPEAT) {
                 continue;
+            }
+            if (key === CALL && deps.callBack) {
+                await deps.heard(m.id);
+                listenFor('');
+                deps.log.info(`Answering machine: calling back ${m.number}`);
+                const result = await deps.callBack(m.number);
+                if (result === 'no-answer') {
+                    await say(p.noAnswer);
+                }
+                return false;
             }
             if (key === DELETE) {
                 await deps.remove(m.id);

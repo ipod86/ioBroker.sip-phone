@@ -431,17 +431,21 @@ Blockly.Words['sipphone_digit_tooltip'] = {
 Blockly.Words['sipphone_transfer'] = { en: 'put through to', de: 'durchstellen an' };
 Blockly.Words['sipphone_transfer_ring'] = { en: 'ring at most', de: 'höchstens klingeln' };
 Blockly.Words['sipphone_transfer_tooltip'] = {
-    en: 'Calls the number (it must be in the allow list), plays the ringing tone to the caller and joins both calls. True when it was answered (after the conversation), false when nobody answered.',
-    de: 'Ruft die Nummer an (sie muss in der Liste der erlaubten Nummern stehen), spielt dem Anrufer das Freizeichen vor und verbindet beide Gespräche. Wahr, wenn abgenommen wurde (nach dem Gespräch), falsch, wenn niemand abnahm.',
+    en: 'Calls the number (it must be in the allow list or the contacts), plays the ringing tone to the caller and joins both calls. True when it was answered (after the conversation), false when nobody answered.',
+    de: 'Ruft die Nummer an (sie muss in der Liste der erlaubten Nummern oder in den Kontakten stehen), spielt dem Anrufer das Freizeichen vor und verbindet beide Gespräche. Wahr, wenn abgenommen wurde (nach dem Gespräch), falsch, wenn niemand abnahm.',
 };
 Blockly.Words['sipphone_agent'] = { en: 'hand over to the agent', de: 'an den Agenten übergeben' };
 Blockly.Words['sipphone_agent_pin'] = { en: 'ask for the PIN', de: 'PIN abfragen' };
 Blockly.Words['sipphone_voicemail'] = { en: 'answering machine, greeting', de: 'Anrufbeantworter, Ansage' };
 Blockly.Words['sipphone_mailbox'] = { en: 'listen to the answering machine', de: 'Anrufbeantworter abhören' };
 Blockly.Words['sipphone_mailbox_tooltip'] = {
-    en: 'Plays the new messages with caller and time: 1 repeats, 2 the next one, 5 deletes, the star key goes back to the script. With the PIN, the call is refused while no agent PIN is set.',
-    de: 'Spielt die neuen Nachrichten mit Anrufer und Uhrzeit ab: 1 wiederholt, 2 die nächste, 5 löscht, die Sterntaste führt zurück ins Skript. Mit PIN wird abgelehnt, solange keine Agenten-PIN gesetzt ist.',
+    en: 'Plays the new messages with caller and time: 1 repeats, 2 the next one, 3 calls the caller back, 5 deletes, the star key goes back to the script. Calling back "all numbers" needs the PIN. With the PIN, nothing is played while no agent PIN is set.',
+    de: 'Spielt die neuen Nachrichten mit Anrufer und Uhrzeit ab: 1 wiederholt, 2 die nächste, 3 ruft den Anrufer zurück, 5 löscht, die Sterntaste führt zurück ins Skript. Rückruf an „alle Nummern“ nur mit PIN. Mit PIN wird nichts abgespielt, solange keine Agenten-PIN gesetzt ist.',
 };
+Blockly.Words['sipphone_mailbox_call'] = { en: 'call back', de: 'Rückruf' };
+Blockly.Words['sipphone_mailbox_call_allowed'] = { en: 'allowed numbers', de: 'erlaubte Nummern' };
+Blockly.Words['sipphone_mailbox_call_all'] = { en: 'all numbers', de: 'alle Nummern' };
+Blockly.Words['sipphone_mailbox_call_off'] = { en: 'off', de: 'aus' };
 Blockly.Words['sipphone_end'] = { en: 'end the call:', de: 'Anruf beenden:' };
 Blockly.Words['sipphone_end_hangup'] = { en: 'hang up', de: 'auflegen' };
 Blockly.Words['sipphone_end_reject'] = { en: 'reject', de: 'ablehnen' };
@@ -869,20 +873,33 @@ Blockly.JavaScript['sipphone_agent'] = function (block) {
     return `await sipRoute({ action: 'agent', pin: ${block.getFieldValue('PIN') === 'TRUE'} });\n`;
 };
 
-Blockly.SipPhone.blocks['sipphone_mailbox'] = '<block type="sipphone_mailbox"><field name="PIN">TRUE</field></block>';
+Blockly.SipPhone.blocks['sipphone_mailbox'] =
+    '<block type="sipphone_mailbox"><field name="PIN">TRUE</field><field name="CALL">allowed</field></block>';
 sipphoneRouteBlock(
     'sipphone_mailbox',
     'sipphone_mailbox',
     function (block, input) {
         input
             .appendField(Blockly.Translate('sipphone_agent_pin'))
-            .appendField(new Blockly.FieldCheckbox('TRUE'), 'PIN');
+            .appendField(new Blockly.FieldCheckbox('TRUE'), 'PIN')
+            .appendField(Blockly.Translate('sipphone_mailbox_call'))
+            .appendField(
+                new Blockly.FieldDropdown([
+                    [Blockly.Translate('sipphone_mailbox_call_allowed'), 'allowed'],
+                    [Blockly.Translate('sipphone_mailbox_call_all'), 'all'],
+                    [Blockly.Translate('sipphone_mailbox_call_off'), 'off'],
+                ]),
+                'CALL',
+            );
     },
     'sipphone_mailbox_tooltip',
 );
 Blockly.JavaScript['sipphone_mailbox'] = function (block) {
     sipphoneDefinitions();
-    return `await sipRoute({ action: 'mailbox', pin: ${block.getFieldValue('PIN') === 'TRUE'} });\n`;
+    const call = ['allowed', 'all', 'off'].includes(block.getFieldValue('CALL'))
+        ? block.getFieldValue('CALL')
+        : 'allowed';
+    return `await sipRoute({ action: 'mailbox', pin: ${block.getFieldValue('PIN') === 'TRUE'}, callBack: '${call}' });\n`;
 };
 
 Blockly.SipPhone.blocks['sipphone_voicemail'] =

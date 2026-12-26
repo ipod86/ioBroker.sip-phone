@@ -103,8 +103,15 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
             timers,
             log,
             audio: { load: async () => tone(440, 300) },
-            mailbox: async (call, rule) => {
+            mailbox: async (call, rule, callBack) => {
                 mailboxes.push(rule);
+                if (rule.language === 'callback') {
+                    // **620 answers and hangs up by itself; **699 is in the allow list, 110 is an emergency number
+                    const allowed = [callBack.canCall('**699'), callBack.canCall('110'), callBack.canCall('**620')];
+                    const result = await callBack.call('**620');
+                    mailboxes.push({ allowed, result, state: call.state });
+                    return 'back';
+                }
                 await call.rtp.play(tone(440, 600)); // the caller presses keys meanwhile
                 return rule.language === 'nopin' ? 'noPin' : 'back';
             },
@@ -269,6 +276,14 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
             assert.deepEqual(await phone.route({ action: 'digit', timeoutSec: 1 }), { ok: true, digit: '' });
             assert.equal((await phone.route({ action: 'mailbox', pin: false, language: 'nopin' })).reason, 'NO_PIN');
             assert.equal(mailboxes[1].pin, false);
+            await phone.route({ action: 'end' });
+        });
+
+        it('the answering machine calls back, the caller stays on the line', async () => {
+            const c = reg.callPhone({ from: '<sip:**614@fritz.box>' });
+            await waitFor(() => incoming.length === 1);
+            assert.deepEqual(await phone.route({ action: 'mailbox', language: 'callback' }), { ok: true });
+            assert.deepEqual(mailboxes[1], { allowed: [true, false, true], result: 'answered', state: 'connected' });
             await phone.route({ action: 'end' });
         });
 

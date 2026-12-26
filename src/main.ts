@@ -17,6 +17,7 @@ import {
     type Contact,
     type IncomingEvent,
     type IncomingRule,
+    type MailboxCallBack,
     type MailboxResult,
     type RouteRequest,
     type TalkContext,
@@ -199,7 +200,7 @@ class SipPhone extends utils.Adapter {
                 mailbox:
                     this.config.voicemailListen === false
                         ? undefined
-                        : (call, rule) => this.scriptMailbox(call, rule, timers),
+                        : (call, rule, callBack) => this.scriptMailbox(call, rule, timers, callBack),
                 stt: this.transcriber(),
             });
             this.phone = phone;
@@ -538,7 +539,12 @@ class SipPhone extends utils.Adapter {
      * A script lets the caller listen to the answering machine: with the PIN unless switched off, the star key
      * leads back to the script.
      */
-    private async scriptMailbox(call: Call, rule: IncomingRule, timers: Timers): Promise<MailboxResult> {
+    private async scriptMailbox(
+        call: Call,
+        rule: IncomingRule,
+        timers: Timers,
+        callBack: MailboxCallBack | null,
+    ): Promise<MailboxResult> {
         const contact = this.phone?.contactOf(call.number);
         const language = (rule.language || contact?.language || this.systemLanguage || 'en').trim().toLowerCase();
         if (rule.pin !== false) {
@@ -561,11 +567,17 @@ class SipPhone extends utils.Adapter {
                 return 'ended';
             }
         }
-        return (await this.mailbox(call, language, timers, true)) === 'back' ? 'back' : 'ended';
+        return (await this.mailbox(call, language, timers, true, callBack)) === 'back' ? 'back' : 'ended';
     }
 
     /** The caller listens to the messages of the answering machine. */
-    private mailbox(call: Call, language: string, timers: Timers, back = false): Promise<'agent' | 'ended' | 'back'> {
+    private mailbox(
+        call: Call,
+        language: string,
+        timers: Timers,
+        back = false,
+        callBack: MailboxCallBack | null = null,
+    ): Promise<'agent' | 'ended' | 'back'> {
         this.log.info(`Call with ${call.number || 'anonymous'}: listens to the answering machine`);
         return runMailbox(
             call,
@@ -581,6 +593,8 @@ class SipPhone extends utils.Adapter {
                         removed: [],
                     })),
                 remove: id => this.changeMessages(list => removeMessages(list, id)),
+                canCall: callBack ? number => callBack.canCall(number) : undefined,
+                callBack: callBack ? number => callBack.call(number) : undefined,
             },
             { language, back },
         );

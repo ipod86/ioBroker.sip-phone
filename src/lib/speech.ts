@@ -455,6 +455,10 @@ export interface Phrases {
         keysBack: string;
         /** Started by a script: at the end */
         offerBack: string;
+        /** Started by a script, the caller can be called back */
+        keysBackCall: string;
+        /** Calling back: nobody answered */
+        noAnswer: string;
     };
 }
 
@@ -507,6 +511,9 @@ const PHRASES: Record<string, Phrases> = {
             offerAgent: 'Für den Assistenten drücke die 9, oder lege einfach auf.',
             keysBack: 'Wiederholen mit der 1, weiter mit der 2, löschen mit der 5, zurück mit der Sterntaste.',
             offerBack: 'Zurück mit der Sterntaste.',
+            keysBackCall:
+                'Wiederholen mit der 1, weiter mit der 2, zurückrufen mit der 3, löschen mit der 5, zurück mit der Sterntaste.',
+            noAnswer: 'Es hat niemand abgenommen.',
         },
     },
     en: {
@@ -557,6 +564,9 @@ const PHRASES: Record<string, Phrases> = {
             offerAgent: 'For the assistant press 9, or just hang up.',
             keysBack: 'Press 1 to repeat, 2 for the next one, 5 to delete, the star key to go back.',
             offerBack: 'To go back press the star key.',
+            keysBackCall:
+                'Press 1 to repeat, 2 for the next one, 3 to call back, 5 to delete, the star key to go back.',
+            noAnswer: 'Nobody answered.',
         },
     },
     ru: {
@@ -607,6 +617,8 @@ const PHRASES: Record<string, Phrases> = {
             offerAgent: 'Чтобы перейти к помощнику, нажмите 9, или просто положите трубку.',
             keysBack: 'Повторить — 1, дальше — 2, удалить — 5, назад — звёздочка.',
             offerBack: 'Чтобы вернуться, нажмите звёздочку.',
+            keysBackCall: 'Повторить — 1, дальше — 2, перезвонить — 3, удалить — 5, назад — звёздочка.',
+            noAnswer: 'Никто не ответил.',
         },
     },
 };
