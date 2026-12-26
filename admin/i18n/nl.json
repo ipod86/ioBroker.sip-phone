@@ -160,5 +160,7 @@
     "On: calls without encrypted audio are refused; only with the transport TLS, its keys travel in SIP": "Aan: oproepen zonder versleuteld geluid worden geweigerd; alleen met transport TLS, de sleutels gaan via SIP",
     "Off (encrypted only when the caller offers it)": "Uit (alleen versleuteld als de beller het aanbiedt)",
     "On": "Aan",
-    "A script decides (Blockly)": "Een script beslist (Blockly)"
+    "A script decides (Blockly)": "Een script beslist (Blockly)",
+    "Active": "Actief",
+    "Automatic": "Automatisch"
 }

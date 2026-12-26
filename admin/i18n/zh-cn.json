@@ -160,5 +160,7 @@
     "On: calls without encrypted audio are refused; only with the transport TLS, its keys travel in SIP": "开启：拒绝未加密音频的通话；仅适用于 TLS 传输，密钥在 SIP 中传送",
     "Off (encrypted only when the caller offers it)": "关闭（仅在呼叫方提供时加密）",
     "On": "开启",
-    "A script decides (Blockly)": "由脚本决定 (Blockly)"
+    "A script decides (Blockly)": "由脚本决定 (Blockly)",
+    "Active": "启用",
+    "Automatic": "自动"
 }

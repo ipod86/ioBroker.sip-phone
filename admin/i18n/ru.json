@@ -160,5 +160,7 @@
     "On: calls without encrypted audio are refused; only with the transport TLS, its keys travel in SIP": "Вкл.: звонки без зашифрованного звука отклоняются; только с транспортом TLS, ключи передаются в SIP",
     "Off (encrypted only when the caller offers it)": "Выкл. (шифруется, только если звонящий предлагает)",
     "On": "Вкл.",
-    "A script decides (Blockly)": "Решает скрипт (Blockly)"
+    "A script decides (Blockly)": "Решает скрипт (Blockly)",
+    "Active": "Активно",
+    "Automatic": "Автоматически"
 }

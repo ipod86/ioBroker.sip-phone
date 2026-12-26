@@ -14,7 +14,6 @@ import {
     type AskRequest,
     type AudioRequest,
     type CallRequest,
-    type Contact,
     type IncomingEvent,
     type IncomingRule,
     type MailboxCallBack,
@@ -57,7 +56,7 @@ import {
 import { cleanNumber } from './lib/policy';
 import { TtsCache } from './lib/tts-cache';
 import { askPin, keepPinForAgent, LOCK_PER_NUMBER, LOCK_TOTAL, PIN_TRIES, PinGuard, pinOf } from './lib/pin';
-import { rulesOf } from './lib/rules';
+import { contactsOf, rulesOf } from './lib/rules';
 import { concat, encodeMp3WithFfmpeg, RATE, silence } from './lib/audio/pcm';
 import {
     addMessage,
@@ -1606,21 +1605,6 @@ function voicemailInstructions(language: string): string {
         'When you have the message, or the caller does not want to leave one, thank them, say goodbye and end that ' +
         'answer with [[HANGUP]].'
     );
-}
-
-/** The table "Contacts": rows with a name and a number */
-function contactsOf(rows: unknown): Contact[] {
-    if (!Array.isArray(rows)) {
-        return [];
-    }
-    return (rows as Array<Record<string, unknown>>)
-        .filter(r => r && typeof r.name === 'string' && r.name.trim() && cleanNumber(r.number))
-        .map(r => ({
-            name: String(r.name).trim(),
-            number: cleanNumber(r.number),
-            language: typeof r.language === 'string' ? r.language.trim().toLowerCase() : '',
-            confirm: r.confirm !== false,
-        }));
 }
 
 /**
