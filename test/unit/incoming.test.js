@@ -339,6 +339,19 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
             assert.ok(phone.history.some(h => h.label === 'transfer' && h.number === '**620'));
         });
 
+        it('putting through counts for the calls per hour', async () => {
+            reg.callPhone({ from: '<sip:**614@fritz.box>' });
+            await waitFor(() => incoming.length === 1);
+            while (phone.limit.take()) {
+                // uses up the calls of this hour
+            }
+            const res = await phone.route({ action: 'transfer', to: '**620' });
+            assert.equal(res.reason, 'NOT_ALLOWED');
+            assert.equal(reg.state.invites.length, 0);
+            assert.equal(phone.current.state, 'connected', 'the menu goes on');
+            await phone.route({ action: 'end' });
+        });
+
         it('putting through: a number outside the allow list is refused, nobody answering is reported', async () => {
             const c = reg.callPhone({ from: '<sip:**614@fritz.box>' });
             await waitFor(() => incoming.length === 1);

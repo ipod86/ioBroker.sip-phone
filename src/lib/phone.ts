@@ -634,10 +634,6 @@ export class Phone extends EventEmitter {
         }, ROUTE_IDLE_MS);
     }
 
-    /**
-     * A command of a script for the call it was handed: answer, play, ask for a key, put through, agent, answering
-     * machine or end. Long actions answer when they are over.
-     */
     /** The script of a call cannot take it (missing or stopped): the default action at once */
     noScript(id: string): void {
         if (this.routed && this.routed.call.id === id) {
@@ -645,6 +641,10 @@ export class Phone extends EventEmitter {
         }
     }
 
+    /**
+     * A command of a script for the call it was handed: answer, play, ask for a key, put through, agent, answering
+     * machine or end. Long actions answer when they are over.
+     */
     async route(m: RouteRequest): Promise<Record<string, unknown>> {
         const r = this.routed;
         if (!r || (m.call && m.call !== r.call.id)) {
@@ -841,10 +841,6 @@ export class Phone extends EventEmitter {
         });
     }
 
-    /**
-     * Puts the caller through: the phone calls the number itself, the caller hears the ringing tone, and when it is
-     * answered both calls are joined (the audio of each is passed to the other) until one side hangs up.
-     */
     /** May a call be put through to this number: allow list or contacts, or any number but emergency numbers */
     private mayPutThrough(number: string, anyNumber = false): { ok: boolean; error?: string } {
         if (!number) {
@@ -861,8 +857,9 @@ export class Phone extends EventEmitter {
     }
 
     /**
-     * Puts the caller through: a second call with the ringing tone for the caller, then both joined. Without keepCaller
-     * both end together; with it the caller stays on the line when the other side hangs up.
+     * Puts the caller through: a second call with the ringing tone for the caller, then both joined (the audio of each
+     * is passed to the other). Without keepCaller both end together; with it the caller stays on the line when the other
+     * side hangs up. It counts for the calls per hour like every own call: any caller of a menu can start it.
      */
     private async transfer(
         r: Routed,
@@ -877,6 +874,10 @@ export class Phone extends EventEmitter {
         const verdict = this.mayPutThrough(number, o.anyNumber);
         if (!verdict.ok) {
             return { error: verdict.error, reason: 'NOT_ALLOWED' };
+        }
+        if (!this.limit.take()) {
+            this.log.warn(`Not put through to ${number}: more than ${this.config.callsPerHour} calls in one hour`);
+            return { ...this.hourlyLimit() };
         }
         const b = new Call(this.callOptions(number));
         this.legs.set(b.callId, b);

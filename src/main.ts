@@ -14,7 +14,6 @@ import {
     type AskRequest,
     type AudioRequest,
     type CallRequest,
-    type Contact,
     type IncomingEvent,
     type IncomingRule,
     type MailboxCallBack,
@@ -57,6 +56,7 @@ import {
 import { cleanNumber } from './lib/policy';
 import { TtsCache } from './lib/tts-cache';
 import { askPin, keepPinForAgent, LOCK_PER_NUMBER, LOCK_TOTAL, PIN_TRIES, PinGuard, pinOf } from './lib/pin';
+import { contactsOf, rulesOf } from './lib/rules';
 import { concat, encodeMp3WithFfmpeg, RATE, silence } from './lib/audio/pcm';
 import {
     addMessage,
@@ -1395,10 +1395,10 @@ class SipPhone extends utils.Adapter {
         // checked field by field in the phone: numbers are cleaned, unknown fields ignored
         const m = (obj.message && typeof obj.message === 'object' ? obj.message : {}) as Record<string, unknown>;
         if (
-            (obj.command === 'call' || obj.command === 'ask') &&
+            ['call', 'ask', 'route'].includes(obj.command) &&
             keepPinForAgent(m, obj.from, String(this.config.agentInstance || 'pi-agent.0'))
         ) {
-            this.log.warn(`${obj.from} asked to call without the agent PIN: the PIN is asked anyway`);
+            this.log.warn(`${obj.from} asked for ${obj.command} without the agent PIN: the PIN is asked anyway`);
         }
         if (obj.command === 'help') {
             answer(helpAnswer());
@@ -1605,40 +1605,6 @@ function voicemailInstructions(language: string): string {
         'When you have the message, or the caller does not want to leave one, thank them, say goodbye and end that ' +
         'answer with [[HANGUP]].'
     );
-}
-
-/**
- * The rows of the table "Incoming calls" that make sense.
- */
-function rulesOf(rows: unknown): IncomingRule[] {
-    if (!Array.isArray(rows)) {
-        return [];
-    }
-    const actions = ['agent', 'ignore', 'reject', 'voicemail', 'script'];
-    return (rows as Array<Record<string, unknown>>)
-        .filter(r => r && typeof r.number === 'string' && r.number.trim() && actions.includes(String(r.action)))
-        .map(r => ({
-            number: String(r.number).trim(),
-            action: r.action as IncomingRule['action'],
-            language: typeof r.language === 'string' ? r.language.trim() : '',
-            greeting: typeof r.greeting === 'string' ? r.greeting.trim() : '',
-            pin: r.pin !== false,
-        }));
-}
-
-/** The table "Contacts": rows with a name and a number */
-function contactsOf(rows: unknown): Contact[] {
-    if (!Array.isArray(rows)) {
-        return [];
-    }
-    return (rows as Array<Record<string, unknown>>)
-        .filter(r => r && typeof r.name === 'string' && r.name.trim() && cleanNumber(r.number))
-        .map(r => ({
-            name: String(r.name).trim(),
-            number: cleanNumber(r.number),
-            language: typeof r.language === 'string' ? r.language.trim().toLowerCase() : '',
-            confirm: r.confirm !== false,
-        }));
 }
 
 /**
