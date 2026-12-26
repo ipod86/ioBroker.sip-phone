@@ -265,11 +265,14 @@ scripts are stopped. A connected call without commands for 60 s is hung up.
 The blocks of the part "Incoming calls" of the category Phone:
 
 - **when a call comes in at** — the trigger, with the instance.
-- **answer the call**, **say** a text or a file (a key interrupts it and is kept for the next question),
-  **key pressed, wait at most … s** (the key, or an empty text).
+- **answer the call**, **say** a text or a file, **key pressed, wait at most … s** (the key, or an empty text).
+  Each message is followed by a short pause (0.8 s). A key pressed during a message ends it, and the remaining
+  messages of the menu are skipped until the next **key pressed** reads the key (switch off "a key interrupts" to say a
+  message in any case). Write numbers as words ("press two"): a text to speech engine reads "the 3." as "the third".
 - **put through to** — the phone calls the number (it must be in the allow list), the caller hears the ringing
   tone, and when it is answered both calls are joined until one side hangs up. True when it was answered.
-- **hand over to the agent** (with or without the PIN), **answering machine** with an own greeting.
+- **hand over to the agent** (with or without the PIN), **answering machine** with an own greeting. With the PIN
+  the call is refused while no agent PIN is set on the tab Incoming calls.
 - **end the call**: hang up, reject, busy, or leave to the other phones.
 - **caller** — number or name.
 
