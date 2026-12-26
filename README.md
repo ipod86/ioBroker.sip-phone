@@ -258,9 +258,14 @@ from the category SendTo keep working):
 ### Voice menus: incoming calls routed by a script
 
 A rule of the incoming calls with the action **A script decides (Blockly)** hands the call to the scripts: it rings,
-the state `call.incoming` names it (`{id, number, name, time, adapter}`), and a script decides with the command
-`route`. When no script takes it within 3 s, the default action of the settings applies, so no call is lost while the
-scripts are stopped. A connected call without commands for 60 s is hung up.
+the state `call.incoming` names it (`{id, number, name, time, script, adapter}`), and a script decides with the
+command `route`. When no script takes it within 3 s, the default action of the settings applies, so no call is lost
+while the scripts are stopped. A connected call without commands for 60 s is hung up.
+
+The column **Script** of the rule chooses the script that gets the call (object browser, folder `script.js`): only the
+trigger of that script reacts, so the settings show which script answers which callers, and several scripts can use
+the same instance for different callers. When the chosen script is deleted or stopped, a warning is logged and the
+default action applies at once. Without a script, every script with the trigger of the instance reacts.
 
 The blocks of the part "Incoming calls" of the category Phone:
 

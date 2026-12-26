@@ -399,9 +399,7 @@
                     "type": "autocompleteSendTo",
                     "command": "getTtsModels",
                     "jsonData": "{\"provider\":\"${data.ttsProvider}\"}",
-                    "alsoDependsOn": [
-                        "ttsProvider"
-                    ],
+                    "alsoDependsOn": ["ttsProvider"],
                     "freeSolo": true,
                     "label": "Model (empty = default)",
                     "help": "OpenRouter: heygen/heygen-voice-1-turbo, OpenAI: gpt-4o-mini-tts",
@@ -417,10 +415,7 @@
                     "type": "autocompleteSendTo",
                     "command": "getVoices",
                     "jsonData": "{\"provider\":\"${data.ttsProvider}\",\"model\":\"${data.ttsModel}\"}",
-                    "alsoDependsOn": [
-                        "ttsProvider",
-                        "ttsModel"
-                    ],
+                    "alsoDependsOn": ["ttsProvider", "ttsModel"],
                     "freeSolo": true,
                     "label": "Voice of the model (empty = the first for the language)",
                     "hidden": "!data.ttsProvider || data.ttsProvider === 'voice' || data.ttsProvider === 'sayit'",
@@ -460,9 +455,7 @@
                     "type": "autocompleteSendTo",
                     "command": "getVoices",
                     "jsonData": "{\"provider\":\"voice\",\"instance\":\"${data.ttsInstance}\"}",
-                    "alsoDependsOn": [
-                        "ttsInstance"
-                    ],
+                    "alsoDependsOn": ["ttsInstance"],
                     "freeSolo": true,
                     "label": "Voice (empty = default of the instance)",
                     "xs": 12,
@@ -743,10 +736,21 @@
                             "default": ""
                         },
                         {
+                            "type": "objectId",
+                            "attr": "script",
+                            "title": "Script (for \"A script decides\")",
+                            "width": "22%",
+                            "root": "script.js",
+                            "customFilter": {
+                                "type": "script"
+                            },
+                            "default": ""
+                        },
+                        {
                             "type": "text",
                             "attr": "greeting",
                             "title": "Greeting (empty = built in)",
-                            "width": "42%",
+                            "width": "20%",
                             "default": ""
                         },
                         {
@@ -950,10 +954,7 @@
                     "type": "autocompleteSendTo",
                     "command": "getSttModels",
                     "jsonData": "{\"provider\":\"openai\",\"url\":\"${data.sttUrl}\",\"apiKey\":\"${data.sttApiKey}\"}",
-                    "alsoDependsOn": [
-                        "sttUrl",
-                        "sttApiKey"
-                    ],
+                    "alsoDependsOn": ["sttUrl", "sttApiKey"],
                     "freeSolo": true,
                     "label": "Model of the server (empty = whisper-1)",
                     "hidden": "!(data.sttProvider === 'openai' || data.sttFallback === 'openai' || (data.ttsVoices || []).some(r => r && r.stt === 'openai')) && !(!data.sttProvider && data.sttUrl)",
@@ -1023,10 +1024,7 @@
                             "width": "20%",
                             "command": "getVoices",
                             "jsonData": "{\"provider\":\"${globalData.ttsProvider}\",\"model\":\"${data.model || globalData.ttsModel}\",\"language\":\"${data.language}\",\"instance\":\"${globalData.ttsInstance}\"}",
-                            "alsoDependsOn": [
-                                "language",
-                                "model"
-                            ],
+                            "alsoDependsOn": ["language", "model"],
                             "freeSolo": true,
                             "default": ""
                         },
@@ -1047,9 +1045,7 @@
                             "width": "22%",
                             "command": "getVoices",
                             "jsonData": "{\"provider\":\"voice\",\"language\":\"${data.language}\",\"instance\":\"${globalData.ttsInstance}\"}",
-                            "alsoDependsOn": [
-                                "language"
-                            ],
+                            "alsoDependsOn": ["language"],
                             "freeSolo": true,
                             "hidden": "!globalData.ttsProvider || globalData.ttsProvider === 'voice' || globalData.ttsFallback === 'none'",
                             "default": ""

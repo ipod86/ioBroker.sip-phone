@@ -222,13 +222,7 @@ class SipPhone extends utils.Adapter {
             }
             phone.on('status', (s: StatusEvent) => void this.background(this.onStatus(s)));
             phone.on('call', (call: Call) => void this.background(this.onCall(call)));
-            phone.on(
-                'incoming',
-                (ev: IncomingEvent) =>
-                    void this.background(
-                        this.setState('call.incoming', JSON.stringify({ ...ev, adapter: this.namespace }), true),
-                    ),
-            );
+            phone.on('incoming', (ev: IncomingEvent) => void this.background(this.onIncoming(ev)));
             phone.on('history', h => void this.background(this.setState('history.lastCalls', JSON.stringify(h), true)));
             await this.subscribeStatesAsync('call.*');
             await this.subscribeStatesAsync('voicemail.*');
@@ -568,6 +562,25 @@ class SipPhone extends utils.Adapter {
             }
         }
         return (await this.mailbox(call, language, timers, true, callBack)) === 'back' ? 'back' : 'ended';
+    }
+
+    /**
+     * A call for the scripts: named in call.incoming. When the rule chose a script that is missing or stopped, the
+     * default action applies at once instead of after the wait.
+     */
+    private async onIncoming(ev: IncomingEvent): Promise<void> {
+        if (ev.script) {
+            const obj = await this.getForeignObjectAsync(ev.script).catch(() => null);
+            const problem = !obj || obj.type !== 'script' ? 'does not exist' : !obj.common?.enabled ? 'is stopped' : '';
+            if (problem) {
+                this.log.warn(
+                    `Call from ${ev.number || 'anonymous'}: the script ${ev.script} of the rule ${problem}, default action instead`,
+                );
+                this.phone?.noScript(ev.id);
+                return;
+            }
+        }
+        await this.setState('call.incoming', JSON.stringify({ ...ev, adapter: this.namespace }), true);
     }
 
     /** The caller listens to the messages of the answering machine. */

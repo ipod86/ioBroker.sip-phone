@@ -55,6 +55,7 @@
     "Reject": "拒绝",
     "Language": "语言",
     "Greeting (empty = built in)": "问候语（留空 = 内置）",
+    "Script (for \"A script decides\")": "脚本（用于“由脚本决定”）",
     "Number without a rule": "无规则的号码",
     "Conversation": "对话",
     "AI agent": "AI 智能体",

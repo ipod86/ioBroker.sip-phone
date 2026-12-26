@@ -737,6 +737,8 @@ Blockly.JavaScript['sipphone_on_incoming'] = function (block) {
         '    let c;\n' +
         "    try { c = JSON.parse(obj.state.val || '{}'); } catch (e) { return; }\n" +
         '    if (!c.id) { return; }\n' +
+        '    // the rule of the instance may name the script that gets the call\n' +
+        '    if (c.script && c.script !== scriptName) { return; }\n' +
         '    sipCall = c;\n' +
         `${statement}});\n`
     );

@@ -97,6 +97,7 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
                     { number: '**611', action: 'agent', language: 'de' },
                     { number: '**612', action: 'reject' },
                     { number: '**614', action: 'script' },
+                    { number: '**615', action: 'script', script: 'script.js.Telefon.Menu' },
                 ],
                 incomingDefault: 'ignore',
             },
@@ -255,6 +256,21 @@ describe('Incoming calls against a mock FRITZ!Box', function () {
             await sleep(1000);
             assert.equal(c.statuses.filter(s => !s.startsWith('1')).length, 0, 'still ringing');
             await waitFor(() => c.statuses.includes('480 INVITE'), 4000);
+        });
+
+        it('names the script of the rule; without it the default action applies at once', async () => {
+            const c = reg.callPhone({ from: '<sip:**615@fritz.box>' });
+            await waitFor(() => incoming.length === 1);
+            assert.equal(incoming[0].script, 'script.js.Telefon.Menu');
+            const t = Date.now();
+            phone.noScript(incoming[0].id);
+            await waitFor(() => c.statuses.includes('480 INVITE'), 1000);
+            assert.ok(Date.now() - t < 1000, 'not after the 3 s wait');
+            // a rule without a script: any script
+            reg.callPhone({ from: '<sip:**614@fritz.box>' });
+            await waitFor(() => incoming.length === 2);
+            assert.equal(incoming[1].script, '');
+            await phone.route({ action: 'end', how: 'busy' });
         });
 
         it('a ringing call can be rejected as busy', async () => {

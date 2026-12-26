@@ -91,6 +91,8 @@ export interface IncomingEvent {
     number: string;
     name: string;
     time: number;
+    /** The script chosen in the rule (script.js.…); '' = any script with the trigger of this instance */
+    script: string;
 }
 
 /** A command of a script for the call it was handed (sendTo "route") */
@@ -134,10 +136,14 @@ interface Routed {
     busy: boolean;
     waitTimer: unknown;
     idleTimer: unknown;
+    /** The default action of the settings, when no script takes the call */
+    fallback: () => void;
 }
 
 /** One row of the table "Incoming calls" */
 export interface IncomingRule {
+    /** action script: the script that gets the call (script.js.…); empty = any script with the trigger */
+    script?: string;
     /** Pattern of the caller number (* any digits, ? one digit); "*" alone = every caller, also without number */
     number: string;
     action: 'agent' | 'ignore' | 'reject' | 'voicemail' | 'script';
@@ -553,7 +559,15 @@ export class Phone extends EventEmitter {
     ): void {
         const call = Call.incoming(this.callOptions(number), req, reply);
         this.track(call);
-        const r: Routed = { call, taken: false, digits: [], busy: false, waitTimer: null, idleTimer: null };
+        const r: Routed = {
+            call,
+            taken: false,
+            digits: [],
+            busy: false,
+            waitTimer: null,
+            idleTimer: null,
+            fallback: () => undefined,
+        };
         // the answering machine of the default action records the call itself
         let recordedElsewhere = false;
         this.routed = r;
@@ -569,14 +583,14 @@ export class Phone extends EventEmitter {
                 this.done(call, { label: 'script' });
             }
         });
-        r.waitTimer = this.timers.setTimeout(() => {
+        r.fallback = (): void => {
+            this.timers.clearTimeout(r.waitTimer);
             if (r.taken || call.state !== 'ringing') {
                 return;
             }
+            r.taken = true;
             const action = this.config.incomingDefault || 'ignore';
-            this.log.info(
-                `Call from ${who}: no script took it within ${ROUTE_WAIT_MS / 1000} s, default action ${action}`,
-            );
+            this.log.info(`Call from ${who}: no script took it, default action ${action}`);
             if (action === 'voicemail' && this.voicemail) {
                 recordedElsewhere = true;
                 const ringSec = clamp(this.config.voicemailRingSec, 0, 120, 20);
@@ -591,8 +605,15 @@ export class Phone extends EventEmitter {
             } else {
                 call.reject(480, 'Temporarily Unavailable', 'rejected', 'no script, default action');
             }
-        }, ROUTE_WAIT_MS);
-        this.emit('incoming', { id: call.id, number, name, time: Date.now() } satisfies IncomingEvent);
+        };
+        r.waitTimer = this.timers.setTimeout(() => r.fallback(), ROUTE_WAIT_MS);
+        this.emit('incoming', {
+            id: call.id,
+            number,
+            name,
+            time: Date.now(),
+            script: String(rule.script || '').trim(),
+        } satisfies IncomingEvent);
     }
 
     /** A connected call of the scripts without commands is hung up after a while (a script that stopped) */
@@ -612,6 +633,13 @@ export class Phone extends EventEmitter {
      * A command of a script for the call it was handed: answer, play, ask for a key, put through, agent, answering
      * machine or end. Long actions answer when they are over.
      */
+    /** The script of a call cannot take it (missing or stopped): the default action at once */
+    noScript(id: string): void {
+        if (this.routed && this.routed.call.id === id) {
+            this.routed.fallback();
+        }
+    }
+
     async route(m: RouteRequest): Promise<Record<string, unknown>> {
         const r = this.routed;
         if (!r || (m.call && m.call !== r.call.id)) {
