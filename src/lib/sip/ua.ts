@@ -389,6 +389,11 @@ export class SipUA extends EventEmitter {
             }
             if (res.status === 200) {
                 this.grantedExpires = this.expiresOf(res);
+                const bindings = res.headers.contact?.length ?? 0;
+                if (bindings > 1) {
+                    // each registration of the account gets every incoming call; several of this phone mean forks
+                    this.log.debug(`The registrar lists ${bindings} registrations of this account`);
+                }
                 if (!this.registered) {
                     this.registeredSince = Date.now();
                 }

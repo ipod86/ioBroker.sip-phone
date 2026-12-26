@@ -520,6 +520,13 @@ export class Call extends EventEmitter {
             }
             return;
         }
+        if (method === 'INVITE' && !sip.param(sip.first(req, 'to'), 'tag')) {
+            // not inside the dialog: the same call forked to another registration of this phone (RFC 3261 8.2.2.2,
+            // merged request). Answering it would tell the provider "accepted elsewhere" and end the real call.
+            this.opts.log.debug(`Call ${this.number || 'anonymous'}: a second INVITE of the same call (fork), 482`);
+            reply(482, 'Loop Detected');
+            return;
+        }
         if (method === 'INVITE' || method === 'UPDATE') {
             // session timer refresh or hold: keep our stream as it is
             const media = parseSdp(req.body);
