@@ -741,6 +741,7 @@
                             "title": "Script (for \"A script decides\")",
                             "width": "22%",
                             "types": ["script"],
+                            "disabled": "data.action !== 'script'",
                             "default": ""
                         },
                         {
